@@ -1,0 +1,67 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Replacement firmware for Amazon Echo devices: Alpine Linux plus one Go daemon, `echod`, which talks to Home Assistant over the ESPHome native API. Start at `docs/overview.md`; builds are in `docs/building.md`.
+
+## Remotes
+
+This checkout is a fork. `origin` = `dennisyakkz/techo5` (push here), `upstream` = `HuskerMinion/techo5` (pull from here; never push). Sync with `git pull upstream main`.
+
+## Modules
+
+Three Go modules. Run Go commands from the right directory:
+- `echod/`: the daemon and almost all the work (`cmd/echod`, `internal/feature/<name>/`, `internal/hardware/`).
+- repo root: only `cmd/` hardware probes and `internal/mtkdisp`.
+- `dashcast/`: an optional dashboard cast server.
+
+## Build tags
+
+One source tree builds for every device. The tag picks the target:
+- no tag: all Shows, Skylight, ThinkSmart (one `echod-arm`; the board is detected at run time)
+- `spot`
+- `dot` (Dot 2), `dot,donut` (Dot 3), `dot,cannoli` (Dot 5)
+- `panel`: the Android app, GOOS=android with CGO and the NDK
+
+Many files carry constraints like `//go:build !dot && !spot`, so a change can build under one tag and break another. Check every tag set the change could reach.
+
+## Checks (from `echod/`, Linux only)
+
+```
+for t in "" dot dot,donut dot,cannoli spot panel; do go build -tags "$t" ./... && go vet -tags "$t" ./...; done
+go test ./... && go test -tags dot ./... && go test -tags spot ./...
+gofmt -l .                      # must print nothing; CI fails otherwise
+```
+Device cross-build: `GOOS=linux GOARCH=arm GOARM=7 CGO_ENABLED=0 go build -o ../bin/echod-arm ./cmd/echod`.
+
+Other gates CI runs (from the repo root):
+- Locale catalogs or `docs/translating.md` changed: `python3 tools/locale/status.py --check`.
+- Installer changed: `cd tools && python3 -m unittest test_install_show test_install_athena test_install_skylight test_install_thinksmart test_thinksmart_firmware test_lk2nd_ab`. `test_boot_layer` and `test_lk2nd_ab` need Docker.
+- A screen changed on purpose: run `BLESS_GOLDEN=1 bash tools/golden/run.sh` and commit the new PNGs with the code. Without the env var it only checks.
+- `docs/comparison/data.json` edited: run `python3 tools/comparison/build.py`. Never edit `docs/comparison.md` by hand.
+
+Only gofmt and go vet exist. There is no golangci-lint or other linter config.
+
+## Dev deploy to a device
+
+Ask for the device address first; never deploy unprompted.
+```
+scp -O bin/echod-arm root@$DEVICE:/run/echod-test     # -O: no SFTP on the device; /run, not /tmp (32 MB cap)
+ssh root@$DEVICE 'mount --bind /run/echod-test /usr/local/bin/techo5 && killall techo5'
+```
+- On a Dot the binary and process are named `echod`.
+- The test binary lasts until reboot.
+- Log: `/data/techo5-linux/techo5.log` (`echod.log` on the Dot).
+- A dev build reports `v0.0.0-dev`. The version is only stamped through ldflags in `internal/layout`; there is no version file.
+
+## Rules (from CONTRIBUTING.md and the PR template)
+
+- **No AI attribution** in commits or PRs: no `Co-Authored-By:` trailer naming an assistant, and no "generated with" line. This overrides Claude Code's default attribution.
+- Commit messages: `area: lowercase plain-English description`, with several areas comma-separated (`ring, display: ...`). Issue refs go in parentheses: `(#849)`, `(techo5-dot#83)`.
+- **No personal data** anywhere (code, test data, logs, docs): no serials, MACs, local IPs, Wi-Fi names, or people's or room names. The repo is public; test data is made up.
+- US English spelling: color, behavior, center, gray.
+- A new setting, entity or action needs a line in the docs.
+- Never commit `build/`, `backups/` or `inputs/`.
+- GitHub Actions are pinned to full commit SHAs with the version in a comment. Update the SHA and the comment together.
+- Line endings come from `.gitattributes`: LF for sh, py and `tools/linux/**`; CRLF for `.ps1`.
+- Releases (tags `vX.Y.Z`, `dot-v*`, `spot-v*`, `panel-v*`; never `crown-v*`) are signed by the maintainer on Windows. See `docs/building.md` "Releases (maintainer)". Don't create tags.
