@@ -141,7 +141,7 @@ func HasTiles() bool { return hasTiles }
 func Modes() []config.DashboardMode {
 	var out []config.DashboardMode
 	for _, m := range config.DashboardModes() {
-		if m != config.DashboardTessera || hasTessera {
+		if (m != config.DashboardTessera || hasTessera) && (m != config.DashboardApp || hasApp) {
 			out = append(out, m)
 		}
 	}

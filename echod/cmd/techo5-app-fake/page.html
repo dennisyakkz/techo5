@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>techo5-app-fake</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 16px; background: #111; color: #ddd; font: 14px system-ui, sans-serif; }
+  #wrap { position: relative; display: inline-block; max-width: 100%; }
+  #screen { display: block; max-width: 100%; border: 1px solid #333; touch-action: none; user-select: none; -webkit-user-drag: none; }
+  #status { margin: 8px 0; color: #999; }
+  #status.bad { color: #e57373; }
+  #kbd { position: absolute; inset: 0; background: rgba(20, 20, 20, .92); display: none; flex-direction: column;
+         align-items: center; justify-content: center; gap: 12px; }
+  #kbd input { font-size: 22px; width: 70%; padding: 8px; }
+  #kbd button { font-size: 16px; padding: 6px 14px; }
+</style>
+</head>
+<body>
+<div id="status">connecting…</div>
+<div id="wrap">
+  <img id="screen" alt="the app's screen" draggable="false">
+  <div id="kbd">
+    <div id="kbdLabel"></div>
+    <input id="kbdInput" autocomplete="off">
+    <div><button id="kbdCancel">Cancel</button> <button id="kbdDone">Done</button></div>
+    <div style="color:#999">Keys go to the app one by one, as the device's keyboard sends them.</div>
+  </div>
+</div>
+<script>
+const img = document.getElementById('screen'), status = document.getElementById('status');
+const kbd = document.getElementById('kbd'), input = document.getElementById('kbdInput');
+let v = 0, W = 1280, H = 800, fieldSeq = 0, field = null;
+
+function send(line) {
+  return fetch('/send', { method: 'POST', body: JSON.stringify(line) });
+}
+
+async function poll() {
+  for (;;) {
+    try {
+      const st = await (await fetch('/state?v=' + v)).json();
+      if (st.v !== v) img.src = '/frame.png?v=' + st.v;
+      v = st.v; W = st.w; H = st.h;
+      status.textContent = st.connected ? ('connected' + (st.problem ? ' — the app says: ' + st.problem : '')) :
+        'the app is not connected (starting, stopped, or restarting): see its log';
+      status.className = st.connected ? '' : 'bad';
+      if (st.fieldSeq !== fieldSeq) { fieldSeq = st.fieldSeq; showField(st.field); }
+      if (!st.connected) showField(null);
+    } catch (e) {
+      status.textContent = 'the fake is not answering'; status.className = 'bad';
+      await new Promise(r => setTimeout(r, 1000));
+    }
+  }
+}
+
+// A click is a tap. A press held past a moment, or moved, is down, moves and up: what the device sends.
+let press = null;
+function at(e) {
+  const r = img.getBoundingClientRect();
+  return { x: Math.round((e.clientX - r.left) * W / r.width), y: Math.round((e.clientY - r.top) * H / r.height) };
+}
+img.addEventListener('pointerdown', e => {
+  img.setPointerCapture(e.pointerId);
+  const p = at(e);
+  press = { start: p, down: false, last: 0 };
+  press.timer = setTimeout(() => { if (press && !press.down) { press.down = true; send({ t: 'down', ...press.start }); } }, 300);
+});
+img.addEventListener('pointermove', e => {
+  if (!press) return;
+  const p = at(e);
+  if (!press.down && Math.hypot(p.x - press.start.x, p.y - press.start.y) > 8) {
+    press.down = true; send({ t: 'down', ...press.start });
+  }
+  const now = performance.now();
+  if (press.down && now - press.last > 30) { press.last = now; send({ t: 'move', ...p }); }
+});
+img.addEventListener('pointerup', e => {
+  if (!press) return;
+  clearTimeout(press.timer);
+  const p = at(e);
+  send(press.down ? { t: 'up', ...p } : { t: 'tap', ...press.start });
+  press = null;
+});
+
+// The device's keyboard: over the whole screen while the app's field is up.
+function showField(f) {
+  field = f && f.up ? f : null;
+  kbd.style.display = field ? 'flex' : 'none';
+  if (!field) return;
+  document.getElementById('kbdLabel').textContent = field.label || '';
+  input.type = field.kind === 'password' ? 'password' : 'text';
+  input.value = field.kind === 'password' ? '' : (field.value || '');
+  input.focus();
+}
+function done(key) {
+  if (key) send({ t: 'key', k: key });
+  send({ t: 'key', k: 'done' });
+  showField(null);
+}
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); done('Enter'); }
+  else if (e.key === 'Escape') { e.preventDefault(); done(null); }
+  else if (e.key === 'Backspace') { send({ t: 'key', k: 'Backspace' }); }
+});
+input.addEventListener('beforeinput', e => {
+  if (e.inputType === 'insertText' && e.data) send({ t: 'text', s: e.data });
+});
+document.getElementById('kbdDone').onclick = () => done('Enter');
+document.getElementById('kbdCancel').onclick = () => done(null);
+
+poll();
+</script>
+</body>
+</html>

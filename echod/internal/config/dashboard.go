@@ -62,12 +62,15 @@ const (
 	DashboardStreamed DashboardMode = "streamed"
 	// DashboardTessera is the layout the Tessera add-on sent the screen (feature/tessera), on the Show.
 	DashboardTessera DashboardMode = "tessera"
+	// DashboardApp is the screen of the app the device runs beside the daemon (feature/app), on the Show:
+	// pictures over a local socket, as Streamed takes them from dashcast (docs/app-screen-protocol.md).
+	DashboardApp DashboardMode = "app"
 )
 
 // DashboardModes is every mode, in the order a list shows them. Not every device offers every one
 // (dashboard.Modes).
 func DashboardModes() []DashboardMode {
-	return []DashboardMode{DashboardOff, DashboardDrawn, DashboardStreamed, DashboardTessera}
+	return []DashboardMode{DashboardOff, DashboardDrawn, DashboardStreamed, DashboardTessera, DashboardApp}
 }
 
 // Label is how Home Assistant and the screen name a mode.
@@ -79,9 +82,15 @@ func (m DashboardMode) Label() string {
 		return "Streamed"
 	case DashboardTessera:
 		return "Tessera"
+	case DashboardApp:
+		return "App"
 	}
 	return "Off"
 }
+
+// Pictures is whether the mode's page is pictures sent from elsewhere, touches and keys going back:
+// Streamed, from dashcast, and App, from the app on the device.
+func (m DashboardMode) Pictures() bool { return m == DashboardStreamed || m == DashboardApp }
 
 type DashboardWriter struct{ st *Store }
 

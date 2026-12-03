@@ -8,6 +8,24 @@ Replacement firmware for Amazon Echo devices: Alpine Linux plus one Go daemon, `
 
 This checkout is a fork. `origin` = `dennisyakkz/techo5` (push here), `upstream` = `HuskerMinion/techo5` (pull from here; never push). Sync with `git pull upstream main`.
 
+## The app layer
+
+This fork turns the Show into a host for one app of its own: the Buddyplan wall dashboard. Its code is
+in the separate `dennisyakkz/buddyplan` repository (`echo_dashboard/`), maintained by its own session.
+This repository is only the OS side.
+- `docs/app-screen-protocol.md` is the contract between the two.
+  - Change it first, and raise `app.Protocol` (`echod/internal/feature/app/files.go`) for anything an
+    app could notice.
+  - Then tell the user, so the copy in buddyplan is replaced. Never change app code from here.
+- `echod/internal/feature/app` runs the app (supervisor, updates with exit 75, rollback).
+- The Dashboard's **App** mode (`config.DashboardApp`) shows it, through the streamed-dashboard path in
+  `internal/feature/dashboard/stream.go` (`appOnce`, `kindRaw`). It is Show-only (`!dot && !spot && !panel`).
+- To try it without a device: `go build -o . ./cmd/techo5-app-fake ./cmd/techo5-app-demo` (from `echod/`),
+  then `techo5-app-fake -app ./techo5-app-demo` and open http://127.0.0.1:8080.
+- The target is a 2nd gen Show 8 (athena): 1280×800, a 32-bit kernel, A/B system slots. Every `echod`
+  release is a full rootfs update with a reboot there. That is why the app lives on `/data` and updates
+  itself.
+
 ## Modules
 
 Three Go modules. Run Go commands from the right directory:

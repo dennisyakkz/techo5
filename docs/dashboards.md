@@ -540,3 +540,15 @@ same way taps do. The layout is kept on the device, so a restart doesn't lose it
 
 Turn **Tessera screen** off to stop. The device restarts and no longer offers the tessera device.
 If Home Assistant still lists it as unavailable, delete it from the device's page.
+
+## Your own app
+
+On a Show, the Dashboard setting has a fourth mode, **App**. The page is then drawn by a program of
+your own that the device runs beside the daemon, from `/data/techo5-app/bin/app`. Touches and keys go
+to the program, and the device's keyboard types into its fields. The program updates itself without a
+system update or a reboot. If a new version will not run, the device goes back to the one before.
+
+Choose **App** on the device's setup page (Screen tab). Tick "Show it in place of the clock when idle"
+to make the app the page the screen rests on. Until a program is installed, the page says that no app
+is installed. How to write one, install it and update it is in
+[app-screen-protocol.md](app-screen-protocol.md).

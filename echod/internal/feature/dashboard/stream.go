@@ -21,6 +21,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
+	"github.com/HuskerMinion/techo5/echod/internal/feature/app"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/fastjpeg"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/redact"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/safe"
@@ -37,6 +38,7 @@ const (
 	kindPages    = 4 // the web pages' names, the answer to a hello asking for them (Pages)
 	kindKeyboard = 5 // a text field on the page got focus or lost it (Field)
 	kindAlive    = 6 // nothing to draw: the server is still there (aliveWithin)
+	kindRaw      = 7 // pixels as they are, from the app on the device only (appStream): no JPEG to decode
 )
 
 // aliveWithin is how long a server that says it is there (kindAlive) may then say nothing at all
@@ -292,11 +294,20 @@ func (s *stream) run() {
 		}
 		s.lost()
 		time.Sleep(wait)
-		wait = min(wait*2, 30*time.Second)
+		// The app on the device is there again within moments of a restart or an update, and nothing is
+		// on the page until it is: it is looked for often. A dashcast server across the house is not.
+		most := 30 * time.Second
+		if s.f.Mode() == config.DashboardApp {
+			most = 2 * time.Second
+		}
+		wait = min(wait*2, most)
 	}
 }
 
 func (s *stream) once() error {
+	if s.f.Mode() == config.DashboardApp {
+		return s.appOnce()
+	}
 	cfg := config.Get()
 	d := cfg.Dashboard
 	if d.Server == "" {
@@ -349,7 +360,64 @@ func (s *stream) once() error {
 		s.setField(Field{})
 	}()
 	slog.Info("dashboard stream connected", "server", d.Server, "path", path)
+	return s.read(c, raw, false)
+}
 
+// appOnce is once for the app on the device (feature/app): its socket, with no key, since only what
+// runs on the device can reach it; a hello that says which protocol this is; and then the same
+// conversation as with dashcast (docs/app-screen-protocol.md).
+func (s *stream) appOnce() error {
+	state, socket := appLink()
+	switch state {
+	case app.Missing:
+		s.problem("No app is installed on this device.")
+		return errors.New("no app installed")
+	case app.Starting:
+		s.problem("The app is starting.")
+		return errors.New("app starting")
+	}
+	c, err := net.DialTimeout("unix", socket, 2*time.Second)
+	if err != nil {
+		s.problem("The app is starting.")
+		return err
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+	enc := json.NewEncoder(c)
+	cfg := config.Get()
+	hello := map[string]any{"protocol": app.Protocol, "name": cfg.Device.Name, "w": s.w, "h": s.h}
+	if err := enc.Encode(hello); err != nil {
+		return err
+	}
+	_ = c.SetDeadline(time.Time{})
+	s.mu.Lock()
+	if s.stopped {
+		s.mu.Unlock()
+		return nil
+	}
+	s.conn, s.enc = c, enc
+	s.view.Problem = ""
+	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		s.conn, s.enc = nil, nil
+		s.mu.Unlock()
+		s.setField(Field{})
+	}()
+	slog.Info("dashboard: the app connected")
+	return s.read(c, c, true)
+}
+
+// appLink is where the app is and the socket it listens on: the device's, or a test's.
+var appLink = func() (app.State, string) { return app.Get().State(), app.Get().Socket() }
+
+// read takes what the server sends until the connection ends: raw is what read deadlines are set on,
+// and local whether the server is the app on the device, which alone may send kindRaw.
+func (s *stream) read(c io.Reader, raw net.Conn, local bool) error {
+	most := uint32(messageMax)
+	if local {
+		most = appMessageMax
+	}
 	r := bufio.NewReaderSize(c, 256<<10)
 	var hdr [4]byte
 	alive := false // the server has said it sends kindAlive: its silence now means something
@@ -363,7 +431,7 @@ func (s *stream) once() error {
 			return err
 		}
 		n := binary.BigEndian.Uint32(hdr[:])
-		if n == 0 || n > messageMax {
+		if n == 0 || n > most {
 			return errors.New("dashboard stream: a message of an impossible size")
 		}
 		msg := make([]byte, n)
@@ -371,6 +439,10 @@ func (s *stream) once() error {
 			return err
 		}
 		switch msg[0] {
+		case kindRaw:
+			if local {
+				s.paintRaw(msg[1:])
+			}
 		case kindAlive:
 			alive = true
 		case kindHalf:
@@ -425,6 +497,9 @@ func Check(server, key string) (string, bool) {
 
 // messageMax is the largest message a server may send: a full-screen picture is well under 1 MB.
 const messageMax = 4 << 20
+
+// appMessageMax is the largest the app may send: the whole of a Show 8's screen as kindRaw.
+const appMessageMax = 9 + 1280*800*4
 
 // Pages asks the dashcast server at server for the web pages it lists, by name. A server from before
 // it had any closes the connection without an answer, which is no pages.
@@ -493,6 +568,38 @@ func (s *stream) paint(at image.Point, img image.Image) {
 		s.frame = image.NewRGBA(image.Rect(0, 0, s.w, s.h))
 	}
 	draw.Draw(s.frame, image.Rectangle{Min: at, Max: at.Add(b.Size())}, img, b.Min, draw.Src)
+	s.view.Ready = true
+	s.view.Lost = time.Time{}
+	s.view.Version++
+	s.mu.Unlock()
+	s.f.Changed.Emit(struct{}{})
+}
+
+// paintRaw puts kindRaw's pixels into the frame: 2-byte x, y, width and height, then width times
+// height pixels of red, green, blue and a byte that is not looked at, row by row. A rectangle that is
+// not all on the screen, or pixels that do not fill it, are not drawn at all.
+func (s *stream) paintRaw(b []byte) {
+	if len(b) < 8 {
+		return
+	}
+	x, y := int(binary.BigEndian.Uint16(b[0:2])), int(binary.BigEndian.Uint16(b[2:4]))
+	w, h := int(binary.BigEndian.Uint16(b[4:6])), int(binary.BigEndian.Uint16(b[6:8]))
+	px := b[8:]
+	if w == 0 || h == 0 || x+w > s.w || y+h > s.h || len(px) != w*h*4 {
+		return
+	}
+	s.mu.Lock()
+	if s.frame == nil {
+		s.frame = image.NewRGBA(image.Rect(0, 0, s.w, s.h))
+	}
+	f := s.frame
+	for row := 0; row < h; row++ {
+		dst := f.Pix[(y+row)*f.Stride+x*4 : (y+row)*f.Stride+(x+w)*4]
+		copy(dst, px[row*w*4:(row+1)*w*4])
+		for i := 3; i < len(dst); i += 4 {
+			dst[i] = 0xff // drawn with draw.Src: a transparent pixel would show what was behind the frame
+		}
+	}
 	s.view.Ready = true
 	s.view.Lost = time.Time{}
 	s.view.Version++

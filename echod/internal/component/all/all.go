@@ -16,6 +16,7 @@ import (
 	_ "github.com/HuskerMinion/techo5/echod/internal/feature/alarm"
 	_ "github.com/HuskerMinion/techo5/echod/internal/feature/announce"
 	_ "github.com/HuskerMinion/techo5/echod/internal/feature/api"
+	_ "github.com/HuskerMinion/techo5/echod/internal/feature/app"
 	_ "github.com/HuskerMinion/techo5/echod/internal/feature/assistant"
 	_ "github.com/HuskerMinion/techo5/echod/internal/feature/babymon"
 	_ "github.com/HuskerMinion/techo5/echod/internal/feature/bluetooth"

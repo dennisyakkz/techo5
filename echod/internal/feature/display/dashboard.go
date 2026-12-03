@@ -158,7 +158,7 @@ func (d *Display) dashScene(s *scene, sheetOrDrawer bool) {
 	s.showDash, s.dashMode, s.dashAsked = want, mode, want && overNight
 	s.dashHide = config.Get().Dashboard.HideHandle
 
-	streamed := want && mode == config.DashboardStreamed
+	streamed := want && mode.Pictures()
 	if streamed && d.r != nil {
 		s.dash = f.Stream(d.r.w, d.r.h)
 	}
@@ -270,7 +270,7 @@ func (d *Display) dashGesture(g touch.Gesture) {
 	d.mu.Unlock()
 	edge := d.r.drawerEdge()
 	f := dashboard.Get()
-	streamed := f.Mode() == config.DashboardStreamed
+	streamed := f.Mode().Pictures() // the app's page is pictures too, and is touched as a streamed one is
 	tess := f.Mode() == config.DashboardTessera
 	// While the keyboard is over the streamed page, only its taps count: a finger moving on it is not
 	// the page's, which is under the keyboard. Swipes from the edges wait too, as over the device's other

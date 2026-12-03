@@ -496,7 +496,7 @@ func webChoices(d config.Dashboard) []config.DashboardChoice {
 // setMode applies a mode: a stream open in the old one is closed, and the page asks again.
 func (f *Feature) setMode(m config.DashboardMode) config.DashboardMode {
 	m = modeOf(m) // a mode this device does not have, saved by another build, is Off
-	if m != config.DashboardOff && m != config.DashboardTessera {
+	if m != config.DashboardOff && m != config.DashboardTessera && m != config.DashboardApp {
 		select { // turned on: the list is wanted now, not at the next look
 		case f.look <- struct{}{}:
 		default:
