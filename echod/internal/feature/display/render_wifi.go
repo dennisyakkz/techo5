@@ -66,7 +66,7 @@ func (p *paint) buttonGap() int     { return p.s(buttonGapBase) }
 
 var (
 	keyRowsLetters = []string{"qwertyuiop", "asdfghjkl", "zxcvbnm"}
-	keyRowsSymbols = []string{"1234567890", "-_.,!?@#/", "$%&*()'~+"}
+	keyRowsSymbols = []string{"1234567890", "-_.,!?@#/:", "$%&*()'~+"}
 )
 
 // wifiHit is what a tap on the network list landed on.
@@ -119,7 +119,8 @@ func (r *renderer) keyAt(x, y int, symbols bool) string {
 			if x >= r.w-keyMargin-pitch-keyW/2 {
 				return "backspace"
 			}
-		} else if row == 2 && symbols && x >= r.w-keyMargin-pitch-keyW/2 {
+		} else if row == 2 && symbols && x >= x0+len(letters)*pitch-keyGap {
+			// Backspace is drawn right after the last symbol; a wider reach would swallow it.
 			return "backspace"
 		}
 		i := (x - x0) / pitch
