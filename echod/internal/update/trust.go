@@ -16,7 +16,13 @@ import (
 // manifest.json into manifest.json.sig). An update installs as root, so a manifest is believed only
 // when this key signed it: HTTPS alone would let anything that can present a certificate the device
 // accepts, or a device told to skip certificate checks, hand it a root filesystem.
+//
+// In this fork it checks only the add-on catalog, which still comes from the project. Firmware
+// manifests come from the fork's own releases and are checked against firmwareKey.
 var releaseKey = "KVUuQUbhyKwPBbIneqFEvXYSI+3Hkfu/heCTy5YNVMk="
+
+// firmwareKey, beside releases in releases_*.go, is the key the firmware manifests at releases are
+// signed with.
 
 // client is the updater's own HTTP client. The diagnostics switch that skips certificate checks
 // changes http.DefaultTransport for media and models; it never reaches here.
@@ -148,3 +154,12 @@ func Sign(manifest []byte, seed string) (string, error) {
 	}
 	return base64.StdEncoding.EncodeToString(ed25519.Sign(ed25519.NewKeyFromSeed(s), manifest)) + "\n", nil
 }
+
+// VerifyProjectManifest checks a manifest of the project's own releases against the project's key, for
+// tools/fork-release.sh, which builds a fork release on top of a project release and believes nothing
+// of it unsigned.
+func VerifyProjectManifest(manifest, sig []byte) error { return verify(manifest, sig, releaseKey) }
+
+// VerifyFirmwareManifest checks a manifest against the key this build believes firmware manifests from,
+// for the release tooling to refuse one its devices would.
+func VerifyFirmwareManifest(manifest, sig []byte) error { return verify(manifest, sig, firmwareKey) }

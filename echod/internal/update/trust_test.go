@@ -64,9 +64,9 @@ func TestFetchNeedsTheSignatureAndTheClock(t *testing.T) {
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
 
-	restoreKey, restoreClock, restoreURL := releaseKey, clockSet, channelURL
-	t.Cleanup(func() { releaseKey, clockSet, channelURL = restoreKey, restoreClock, restoreURL })
-	releaseKey = pub
+	restoreKey, restoreClock, restoreURL := firmwareKey, clockSet, channelURL
+	t.Cleanup(func() { firmwareKey, clockSet, channelURL = restoreKey, restoreClock, restoreURL })
+	firmwareKey = pub
 	clockSet = func() bool { return true }
 	channelURL = func(Channel) string { return srv.URL + "/manifest.json" }
 
@@ -78,11 +78,11 @@ func TestFetchNeedsTheSignatureAndTheClock(t *testing.T) {
 		t.Error("an unsigned manifest was taken")
 	}
 	_, otherPub := testKey(t)
-	sig, releaseKey = good, otherPub
+	sig, firmwareKey = good, otherPub
 	if _, err := Fetch(context.Background(), Stable); err == nil {
 		t.Error("a manifest signed by another key was taken")
 	}
-	releaseKey = pub
+	firmwareKey = pub
 	clockSet = func() bool { return false }
 	if _, err := Fetch(context.Background(), Stable); !errors.Is(err, ErrClock) {
 		t.Errorf("fetched on an unset clock: %v", err)

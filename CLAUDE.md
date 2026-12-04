@@ -22,6 +22,9 @@ This repository is only the OS side.
   `internal/feature/dashboard/stream.go` (`appOnce`, `kindRaw`). It is Show-only (`!dot && !spot && !panel`).
 - To try it without a device: `go build -o . ./cmd/techo5-app-fake ./cmd/techo5-app-demo` (from `echod/`),
   then `techo5-app-fake -app ./techo5-app-demo` and open http://127.0.0.1:8080.
+- Updates come from this fork's own GitHub releases, signed with the fork's key, not the project's
+  (`docs/fork-releases.md`; `tools/fork-release.sh vX.Y.Z.N`). The private key is outside the repo
+  (`~/.config/techo5-fork/sign.key`). Publishing a release is the user's call; ask first.
 - The target is a 2nd gen Show 8 (athena): 1280×800, a 32-bit kernel, A/B system slots. Every `echod`
   release is a full rootfs update with a reboot there. That is why the app lives on `/data` and updates
   itself.

@@ -86,7 +86,7 @@ const maxManifest = 64 << 10
 // saying so here is better than failing half way through an install.
 //
 // The manifest is believed only with its signature (trust.go): the file beside it, manifest.json.sig,
-// must be the release key's signature over exactly the bytes served. And nothing is fetched on a clock
+// must be the firmware key's signature over exactly the bytes served. And nothing is fetched on a clock
 // that has not been set, which is how a device that just booted would otherwise meet certificates.
 func Fetch(ctx context.Context, c Channel) (Manifest, error) {
 	var m Manifest
@@ -106,7 +106,7 @@ func Fetch(ctx context.Context, c Channel) (Manifest, error) {
 	if err != nil {
 		return m, fmt.Errorf("update: the manifest has no signature: %w", err)
 	}
-	if err := verify(body, sig, releaseKey); err != nil {
+	if err := verify(body, sig, firmwareKey); err != nil {
 		return m, err
 	}
 	if err := json.Unmarshal(body, &m); err != nil {
@@ -158,7 +158,11 @@ func (m Manifest) flat() Binary {
 // compares. The leading v is optional because the releases predating the tags carry none and
 // AwesomeVersion ranks either — what it cannot rank is a name with anything else in front of the
 // numbers, and a tag name (dot-v0.5.10) is exactly that.
-var versionPattern = regexp.MustCompile(`^v?\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?(_[0-9A-Za-z.-]+)?$`)
+//
+// A fourth number is a fork's own release on top of a project version: v1.6.63.2 is past v1.6.63.1
+// and v1.6.63, and before v1.6.64, which is how compareVersions ranks it and how a version check
+// against a project version (an add-on's minimum) should read it.
+var versionPattern = regexp.MustCompile(`^v?\d+\.\d+\.\d+(\.\d+)?(-[0-9A-Za-z.]+)?(_[0-9A-Za-z.-]+)?$`)
 
 // ValidVersion reports whether a version is one Home Assistant can rank against what a device is
 // running. It is exported so the release tooling can refuse a bad version before it measures or writes
