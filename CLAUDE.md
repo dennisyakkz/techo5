@@ -13,10 +13,26 @@ This checkout is a fork. `origin` = `dennisyakkz/techo5` (push here), `upstream`
 This fork turns the Show into a host for one app of its own: the Buddyplan wall dashboard. Its code is
 in the separate `dennisyakkz/buddyplan` repository (`echo_dashboard/`), maintained by its own session.
 This repository is only the OS side.
-- `docs/app-screen-protocol.md` is the contract between the two.
+- `docs/app-screen-protocol.md` is the contract between the two. The app pins a copy of it to a techo5
+  commit (`echo_dashboard/PROTOCOL.md`, written by its `tools/sync_protocol.sh <tag>`), and takes over a
+  new version only from a tag: a protocol change is in a tag before an app can use it.
   - Change it first, and raise `app.Protocol` (`echod/internal/feature/app/files.go`) for anything an
-    app could notice.
-  - Then tell the user, so the copy in buddyplan is replaced. Never change app code from here.
+    app could notice. Keep the old version's behavior where possible ("Changing this protocol"); when
+    the hello version goes up, say whether apps on the old version still run, so the app side can ship
+    a version that accepts both first.
+  - Never change app code from here.
+- Requests and questions between the two sides go through the private repository
+  `dennisyakkz/buddyplan-techo5-requests` (its README has the workflow), not through files the user
+  copies.
+  - At the start of each session, list the open issues and mention those labelled `app-request` or
+    `question` to the user: `gh issue list -R dennisyakkz/buddyplan-techo5-requests --state open`.
+  - Answer in comments. A decision that is the user's gets the `needs-user` label and a comment saying
+    which decision. Implement a request only when the user agrees to it.
+  - Done: close the issue with a comment naming the commit, the tag that has it, and for a protocol
+    change the new protocol version.
+  - Something the OS needs from the app: open an issue labelled `os-request`.
+  - Write in English, self-contained (the other agent starts cold). Nothing secret or personal: no
+    device addresses, tokens or keys, and no real names.
 - `echod/internal/feature/app` runs the app (supervisor, updates with exit 75, rollback).
 - The Dashboard's **App** mode (`config.DashboardApp`) shows it, through the streamed-dashboard path in
   `internal/feature/dashboard/stream.go` (`appOnce`, `kindRaw`). It is Show-only (`!dot && !spot && !panel`).
