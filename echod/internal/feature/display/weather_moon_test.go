@@ -81,7 +81,7 @@ func writeMoonPreviews(t *testing.T, dir, prefix string, w, h int, show func(art
 	conds := map[artCond]string{artClear: "sunny", artPartly: "partlycloudy", artCloudy: "cloudy", artFog: "fog"}
 	at := time.Date(2026, 10, 13, 21, 14, 0, 0, time.UTC)
 	for _, s := range moonScenes() {
-		land := paintLandscape(artKey{s.cond, s.when, w, h, 42})
+		land := paintLandscape(artKey{s.cond, s.when, w, h, 42, sceneVillage})
 		frame := image.NewRGBA(land.base.Rect)
 		composeArt(frame, land, artBodies{s.sun, true, artMoon{phase: s.phase, up: true, along: s.along, south: s.south, placed: true}}, at.Unix())
 		img := show(frame, conds[s.cond])
@@ -113,7 +113,7 @@ func pxLuma(c color.RGBA) float64 { return luma(c.R, c.G, c.B) }
 // The moon is where its pass has it, lit on the side its phase says, from either hemisphere; it is
 // gone when it is down or the sky is overcast, and hidden by the mountains on the horizon.
 func TestArtMoonDraws(t *testing.T) {
-	k := artKey{artClear, artNight, 800, 480, 42}
+	k := artKey{artClear, artNight, 800, 480, 42, sceneVillage}
 	quarter := moon.PhaseAt(moonPhases[1].at) // first quarter: waxing, half lit
 	if !quarter.Waxing {
 		t.Fatal("the first quarter is not waxing")
@@ -154,9 +154,9 @@ func TestArtMoonDraws(t *testing.T) {
 		m    artMoon
 	}{
 		{"down", k, artMoon{phase: quarter, up: false, along: 0.5, placed: true}},
-		{"overcast", artKey{artCloudy, artNight, 800, 480, 42}, high},
-		{"rain", artKey{artRain, artNight, 800, 480, 42}, high},
-		{"not yet placed, by day", artKey{artClear, artDay, 800, 480, 42}, artMoon{phase: quarter}},
+		{"overcast", artKey{artCloudy, artNight, 800, 480, 42, sceneVillage}, high},
+		{"rain", artKey{artRain, artNight, 800, 480, 42, sceneVillage}, high},
+		{"not yet placed, by day", artKey{artClear, artDay, 800, 480, 42, sceneVillage}, artMoon{phase: quarter}},
 	} {
 		frame, base := moonAtPx(c.k, c.m)
 		for i := range frame.Pix {
@@ -176,7 +176,7 @@ func TestArtMoonDraws(t *testing.T) {
 	}
 
 	// By day it is there, but pale: far less against the sky than at night.
-	dayK := artKey{artClear, artDay, 800, 480, 42}
+	dayK := artKey{artClear, artDay, 800, 480, 42, sceneVillage}
 	frame, base = moonAtPx(dayK, artMoon{phase: moon.PhaseAt(moonPhases[2].at), up: true, along: 0.5, placed: true})
 	d := pxLuma(frame.RGBAAt(int(cx), int(cy))) - pxLuma(base.RGBAAt(int(cx), int(cy)))
 	if d < 8 || d > 60 {
@@ -187,7 +187,7 @@ func TestArtMoonDraws(t *testing.T) {
 // Rising on the left and setting on the right from the north, the other way from the south, and
 // highest halfway.
 func TestMoonPath(t *testing.T) {
-	k := artKey{artClear, artNight, 800, 480, 42}
+	k := artKey{artClear, artNight, 800, 480, 42, sceneVillage}
 	x0, y0 := skyPath(k, 0.1, false)
 	x1, y1 := skyPath(k, 0.5, false)
 	x2, _ := skyPath(k, 0.9, false)
@@ -201,7 +201,7 @@ func TestMoonPath(t *testing.T) {
 
 // The moon laid over the art each second, at night with its glow: what it costs beyond the landscape.
 func BenchmarkArtMoon(b *testing.B) {
-	land := paintLandscape(artKey{artClear, artNight, 1280, 800, 42})
+	land := paintLandscape(artKey{artClear, artNight, 1280, 800, 42, sceneVillage})
 	frame := image.NewRGBA(land.base.Rect)
 	m := artMoon{phase: moon.PhaseAt(moonPhases[2].at), up: true, along: 0.4, placed: true}
 	for b.Loop() {
@@ -212,7 +212,7 @@ func BenchmarkArtMoon(b *testing.B) {
 // By day the sun is on its arc: in the east in the morning, which is the left seen from the north and
 // the right from the south; under the mountains at sunrise; gone from an overcast sky and at night.
 func TestArtSunArc(t *testing.T) {
-	day := artKey{artClear, artDay, 800, 480, 42}
+	day := artKey{artClear, artDay, 800, 480, 42, sceneVillage}
 	land := paintLandscape(day)
 	land.clouds = nil
 	bright := func(k artKey, b artBodies) (x, y int) {
@@ -248,10 +248,10 @@ func TestArtSunArc(t *testing.T) {
 	if x, _ := bright(day, artBodies{sunAlong: 0, sunOK: true}); x >= 0 {
 		t.Error("the sun shows in front of the mountains at sunrise")
 	}
-	if x, _ := bright(artKey{artCloudy, artDay, 800, 480, 42}, artBodies{sunAlong: 0.5, sunOK: true}); x >= 0 {
+	if x, _ := bright(artKey{artCloudy, artDay, 800, 480, 42, sceneVillage}, artBodies{sunAlong: 0.5, sunOK: true}); x >= 0 {
 		t.Error("the sun shows through an overcast sky")
 	}
-	if x, _ := bright(artKey{artClear, artNight, 800, 480, 42}, artBodies{sunAlong: 0.5, sunOK: true, moon: artMoon{placed: true}}); x >= 0 {
+	if x, _ := bright(artKey{artClear, artNight, 800, 480, 42, sceneVillage}, artBodies{sunAlong: 0.5, sunOK: true, moon: artMoon{placed: true}}); x >= 0 {
 		t.Error("a sun at night")
 	}
 }

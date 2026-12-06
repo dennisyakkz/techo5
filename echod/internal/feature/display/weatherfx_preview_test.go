@@ -44,7 +44,7 @@ func TestWeatherFxPreview(t *testing.T) {
 			fx       skyFx
 			k        artCond
 		}{{"rain", "rainy", fxRain, artRain}, {"storm", "lightning-rainy", fxStorm, artStorm}} {
-			k := artKey{cond.k, artDay, size.X, size.Y, artSeed()}
+			k := artKey{cond.k, artDay, size.X, size.Y, artSeed(), sceneVillage}
 			arts.mu.Lock()
 			arts.land = paintLandscape(k)
 			arts.mu.Unlock()

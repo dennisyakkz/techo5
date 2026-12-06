@@ -42,6 +42,10 @@ type Home struct {
 	// empty for Fahrenheit in the U.S. and Celsius elsewhere.
 	Units string `json:"units,omitempty"`
 
+	// Landscape is the land the weather art draws under its sky: empty for a Dutch village (houses,
+	// trees and a church tower), or LandscapeMountains.
+	Landscape string `json:"weather_landscape,omitempty"`
+
 	Radio Radio `json:"radio"`
 
 	// RadioSource is the list the radio page shows: RadioFavorites (the stations wired with
@@ -343,6 +347,10 @@ func (w HomeWriter) Units(u string) error {
 	return w.st.Update(func(c *Config) { c.Home.Units = u })
 }
 
+func (w HomeWriter) Landscape(l string) error {
+	return w.st.Update(func(c *Config) { c.Home.Landscape = l })
+}
+
 func (w HomeWriter) Weather(entity string) error {
 	return w.st.Update(func(c *Config) { c.Home.Weather = entity })
 }
@@ -562,6 +570,9 @@ const (
 	UnitsF = "F"
 	UnitsC = "C"
 )
+
+// LandscapeMountains is Home.Landscape for the weather art's mountains and pines.
+const LandscapeMountains = "mountains"
 
 // Fahrenheit is whether temperatures are shown in Fahrenheit.
 func (h Home) Fahrenheit() bool {

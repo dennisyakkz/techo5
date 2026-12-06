@@ -104,12 +104,13 @@ func artTimeFor(now, rise, set time.Time, ok bool) artTime {
 // minute, and a frame of it costs more (the clock over it is drawn again each time).
 const artFxFrame = 125 * time.Millisecond
 
-// artKey is one landscape: the weather, the part of the day, the panel, and whose mountains.
+// artKey is one landscape: the weather, the part of the day, the panel, whose land, and which.
 type artKey struct {
-	cond artCond
-	when artTime
-	w, h int
-	seed uint64
+	cond  artCond
+	when  artTime
+	w, h  int
+	seed  uint64
+	scene artScene
 }
 
 // cloudSlowest and cloudFastest are how fast the clouds drift, in pixels a second. The art is drawn
@@ -167,7 +168,7 @@ var arts weatherArt
 // which happens off this goroutine; after that, a change of weather or of the part of the day shows the
 // old one until the new one is ready.
 func artFrame(now time.Time, cond string, rise, set time.Time, sunOK bool, m artMoon, w, h int) *image.RGBA {
-	k := artKey{artCondFor(cond), artTimeFor(now, rise, set, sunOK), w, h, artSeed()}
+	k := artKey{artCondFor(cond), artTimeFor(now, rise, set, sunOK), w, h, artSeed(), artSceneNow()}
 	a := &arts
 	a.mu.Lock()
 	if (a.land == nil || k != a.land.key) && !a.drawing {
@@ -275,7 +276,6 @@ func paintLandscape(k artKey) *artLand {
 	w, h := float64(k.w), float64(k.h)
 	img := image.NewRGBA(image.Rect(0, 0, k.w, k.h))
 	rng := rand.New(rand.NewPCG(k.seed, uint64(k.cond)<<8|uint64(k.when)))
-	ridges := rand.New(rand.NewPCG(k.seed, 7)) // the mountains stay put whatever the weather
 	unit := math.Max(w, h)
 
 	top, hor := k.skyColors()
@@ -306,6 +306,55 @@ func paintLandscape(k artKey) *artLand {
 		artDisc(img, sx, sy, sr, sun, 1)
 	}
 
+	var skyline []float64
+	if k.scene == sceneMountains {
+		skyline = paintMountains(img, k, rand.New(rand.NewPCG(k.seed, 7)), top, hor) // the mountains stay put whatever the weather
+	} else {
+		skyline = paintVillage(img, k, top, hor)
+	}
+
+	// Fog lies in bands across the valleys.
+	if k.cond == artFog {
+		band := image.NewAlpha(img.Rect)
+		for i := range 5 {
+			y := h * (0.5 + float64(i)*0.09)
+			draw.Draw(band, image.Rect(0, int(y-h*0.02), k.w, int(y+h*0.02)), image.NewUniform(color.Alpha{120}), image.Point{}, draw.Src)
+		}
+		blurAlpha(band, int(h*0.025))
+		blendMask(img, band, 0, 0, lerp(hor, color.RGBA{230, 230, 234, 255}, 0.5), 1)
+	}
+
+	// The clouds, made once; they drift over the landscape as it is shown.
+	n := map[artCond]int{artClear: 0, artPartly: 3, artCloudy: 7, artRain: 7, artStorm: 7, artSnow: 6, artFog: 2}[k.cond]
+	col := map[artTime]color.RGBA{artDawn: {250, 206, 196, 255}, artDay: {250, 252, 255, 255}, artDusk: {230, 150, 150, 255}, artNight: {60, 66, 90, 255}}[k.when]
+	if overcast {
+		col = lerp(col, gray, 0.5)
+	}
+	if k.cond == artStorm {
+		col = color.RGBA{58, 60, 72, 255}
+	}
+	alpha := 0.84
+	if overcast {
+		alpha = 0.9
+	}
+	var clouds []artCloud
+	for range n {
+		scale := unit * (0.07 + rng.Float64()*0.05)
+		if overcast {
+			scale *= 1.3
+		}
+		clouds = append(clouds, artCloud{
+			mask: cloudShape(scale), x: rng.Float64() * w, y: h*(0.08+rng.Float64()*0.27) - scale,
+			speed: cloudSlowest + rng.Float64()*(cloudFastest-cloudSlowest), col: col, alpha: alpha,
+		})
+	}
+	return &artLand{key: k, base: img, clouds: clouds, skyline: skyline}
+}
+
+// paintMountains draws three ranges of mountains and a hill of pines in front, and returns the skyline.
+func paintMountains(img *image.RGBA, k artKey, ridges *rand.Rand, top, hor color.RGBA) []float64 {
+	w, h := float64(k.w), float64(k.h)
+	overcast, gray, horizon := k.overcast(), artGray[k.when], h*artHorizon
 	// Three ranges of mountains, far to near, each nearer one darker.
 	far := lerp(hor, top, 0.35)
 	near := map[artTime]color.RGBA{artDawn: {44, 40, 70, 255}, artDay: {46, 84, 70, 255}, artDusk: {40, 28, 52, 255}, artNight: {10, 14, 26, 255}}[k.when]
@@ -366,42 +415,7 @@ func paintLandscape(k artKey) *artLand {
 		}
 	}
 
-	// Fog lies in bands across the valleys.
-	if k.cond == artFog {
-		band := image.NewAlpha(img.Rect)
-		for i := range 5 {
-			y := h * (0.5 + float64(i)*0.09)
-			draw.Draw(band, image.Rect(0, int(y-h*0.02), k.w, int(y+h*0.02)), image.NewUniform(color.Alpha{120}), image.Point{}, draw.Src)
-		}
-		blurAlpha(band, int(h*0.025))
-		blendMask(img, band, 0, 0, lerp(hor, color.RGBA{230, 230, 234, 255}, 0.5), 1)
-	}
-
-	// The clouds, made once; they drift over the landscape as it is shown.
-	n := map[artCond]int{artClear: 0, artPartly: 3, artCloudy: 7, artRain: 7, artStorm: 7, artSnow: 6, artFog: 2}[k.cond]
-	col := map[artTime]color.RGBA{artDawn: {250, 206, 196, 255}, artDay: {250, 252, 255, 255}, artDusk: {230, 150, 150, 255}, artNight: {60, 66, 90, 255}}[k.when]
-	if overcast {
-		col = lerp(col, gray, 0.5)
-	}
-	if k.cond == artStorm {
-		col = color.RGBA{58, 60, 72, 255}
-	}
-	alpha := 0.84
-	if overcast {
-		alpha = 0.9
-	}
-	var clouds []artCloud
-	for range n {
-		scale := unit * (0.07 + rng.Float64()*0.05)
-		if overcast {
-			scale *= 1.3
-		}
-		clouds = append(clouds, artCloud{
-			mask: cloudShape(scale), x: rng.Float64() * w, y: h*(0.08+rng.Float64()*0.27) - scale,
-			speed: cloudSlowest + rng.Float64()*(cloudFastest-cloudSlowest), col: col, alpha: alpha,
-		})
-	}
-	return &artLand{key: k, base: img, clouds: clouds, skyline: skyline}
+	return skyline
 }
 
 // ridge is a line of peaks across w, around base and within rough of it: a few points, each stretch

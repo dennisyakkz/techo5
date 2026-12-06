@@ -309,7 +309,10 @@ weather setting under four headings:
 - **Location**: the device's place. **Search** brings up the keyboard: type a town (with its region
   or country if need be) or a postcode, and the place found is kept, or chosen from a list when there
   are several.
-- **Look**: the weather animation and the weather's corner over the clock.
+- **Look**: the weather animation, the weather's corner over the clock, and the **Landscape** of the
+  weather art the slideshow can show: a Dutch **Village** (houses, trees, a church tower and a ditch
+  with willows; the default) or the **Mountains**. Each device's village or mountains come from its
+  name, so no two look alike.
 - **Sources**: the forecast (Open-Meteo, free and without an account), the rain map's radar (the
   National Weather Service in the lower 48, RainViewer anywhere), and the weather alerts (the
   National Weather Service in the U.S., MeteoAlarm in Europe, by the place's country).

@@ -200,3 +200,20 @@ func TestTheRailFitsAboveDone(t *testing.T) {
 		t.Errorf("the last category reaches %d, Done starts at %d", last.Max.Y, done.Min.Y)
 	}
 }
+
+// The Landscape list on the weather's page keeps its choice, and the art follows it.
+func TestTheLandscapeIsChosen(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
+	if artSceneNow() != sceneVillage {
+		t.Fatal("the village is not the land to begin with")
+	}
+	d := &Display{poke: make(chan struct{}, 1)}
+	d.rowTap("landscape", partMain, 0)
+	if d.picker != "landscape" {
+		t.Fatalf("a tap opened %q", d.picker)
+	}
+	d.choose("landscape", 1)
+	if artSceneNow() != sceneMountains {
+		t.Error("the mountains were chosen, and the art does not draw them")
+	}
+}

@@ -23,7 +23,7 @@ func TestSpotWeatherArtDraws(t *testing.T) {
 	at := time.Date(2026, 9, 16, 14, 7, 38, 0, time.Local)
 	for c, cond := range map[artCond]string{artClear: "sunny", artPartly: "partlycloudy", artRain: "rainy", artStorm: "lightning-rainy", artSnow: "snowy", artFog: "fog"} {
 		for when := artDawn; when <= artNight; when++ {
-			land := paintLandscape(artKey{c, when, side, side, 42})
+			land := paintLandscape(artKey{c, when, side, side, 42, sceneVillage})
 			frame := image.NewRGBA(land.base.Rect)
 			composeArt(frame, land, artBodies{moon: moonAt(0, 0, false, at)}, at.Unix())
 			img := image.NewRGBA(image.Rect(0, 0, side, side))

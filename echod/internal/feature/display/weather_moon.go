@@ -79,6 +79,11 @@ func skyPath(k artKey, along float64, south bool) (x, y float64) {
 		p = 1 - p
 	}
 	base := h * artHorizon
+	if k.scene == sceneVillage {
+		// Under the flat land's line, below the mountains' horizon: at sunrise and sunset the sun and
+		// its glow are still all below it, as they are behind the mountains.
+		base = h * (villageLand + 0.08)
+	}
 	return w * (side + (1-2*side)*p), base - (base-h*top)*math.Sin(math.Pi*along)
 }
 

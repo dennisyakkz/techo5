@@ -69,7 +69,7 @@ func TestWeatherStyleDraws(t *testing.T) {
 				r := newRenderer(img)
 				s := scene{now: at, phase: "idle", weather: v.weather, style: v.facts}
 				// The art's landscape drawn here and now, which the screen draws off its own goroutine.
-				k := artKey{artCondFor(v.weather.Condition), artTimeFor(at, rise, set, true), panel.wide, panel.high, artSeed()}
+				k := artKey{artCondFor(v.weather.Condition), artTimeFor(at, rise, set, true), panel.wide, panel.high, artSeed(), sceneVillage}
 				arts.mu.Lock()
 				if arts.land == nil || arts.land.key != k {
 					arts.land, arts.frame = paintLandscape(k), nil

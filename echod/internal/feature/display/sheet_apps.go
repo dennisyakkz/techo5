@@ -149,6 +149,7 @@ func weatherAppPage(sv sheetView) cardView {
 
 		{label: tr("look"), kind: ctlHeading},
 		{id: "weatherfx", label: tr("weather_animation"), sub: tr("rain_snow_and_storms_move_on_the_forecast"), kind: ctlToggle, on: weatherAnimation.Load()},
+		{id: "landscape", label: tr("weather_landscape"), sub: tr("weather_landscape_sub"), kind: ctlChoice, value: landscapeLabels()[landscapeIndex()]},
 		{id: "weatherpos", label: tr("ui_weather_position"), sub: tr("ui_the_weather_s_corner_over_the_clock"), kind: ctlChoice, value: optionLabel(weatherPositions[weatherPositionIndex()].label)},
 
 		{label: tr("ui_sources"), kind: ctlHeading},
@@ -186,11 +187,30 @@ func unitIndex(u string) int {
 	return 0
 }
 
+// landscapeChoices are the Landscape list's values, in its order: the village first, as it is unless
+// the mountains are chosen.
+var landscapeChoices = []string{"", config.LandscapeMountains}
+
+// landscapeLabels are the Landscape list's choices.
+func landscapeLabels() []string {
+	return []string{tr("weather_landscape_village"), tr("weather_landscape_mountains")}
+}
+
+// landscapeIndex is the choice in force.
+func landscapeIndex() int {
+	if config.Get().Home.Landscape == config.LandscapeMountains {
+		return 1
+	}
+	return 0
+}
+
 // appsPicker is a list of the weather app's own: the units, and the places a lookup found.
 func appsPicker(id string, sv sheetView) (pickerView, bool) {
 	switch id {
 	case "units":
 		return pickerView{title: tr("web_weather_temperatures_in"), opts: unitLabels(), cur: unitIndex(config.Get().Home.Units)}, true
+	case "landscape":
+		return pickerView{title: tr("weather_landscape"), opts: landscapeLabels(), cur: landscapeIndex()}, true
 	case "place":
 		p := pickerView{title: tr("weather_place"), cur: -1}
 		for _, f := range sv.st.placeLook.found {
@@ -213,6 +233,12 @@ func (d *Display) appsChoose(id string, i int) bool {
 				}
 			}()
 		}
+	case "landscape":
+		if i >= 0 && i < len(landscapeChoices) {
+			if err := config.Set().Home().Landscape(landscapeChoices[i]); err != nil {
+				slog.Warn("saving the landscape failed", "err", err)
+			}
+		}
 	case "place":
 		d.mu.Lock()
 		found := d.placeLook.found
@@ -233,7 +259,7 @@ func (d *Display) weatherAppRowTap(id string) bool {
 	case "weatheron":
 		on := !config.Get().Home.WeatherOn()
 		go home.Get().ChooseWeather(on)
-	case "units":
+	case "units", "landscape":
 		d.openPicker(id)
 	case "weathershow":
 		d.showSheet(false)
