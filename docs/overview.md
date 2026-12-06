@@ -51,19 +51,19 @@ project started on:
   Assistant. The timers come from the device itself, not Home Assistant, so they keep counting
   while it is away. Tested on the Show 8 (1st gen, crown); it should work on checkers, cronos,
   crown, athena and the Dot, and not on the Panel, whose Bluetooth is Android's.
-- **Weather**: a new device shows Home Assistant's own forecast (`weather.forecast_home`), or, when
-  Home Assistant has none, the first weather entity it lists; any other
-  weather entity is chosen on the settings screen (General, Weather), with the "Weather source"
-  select, or with the `home_weather` action, and stays chosen. The forecast page (after a weather
-  question, or Show beside Weather) has a Radar button: the rain map centered on Home Assistant's home
-  zone, the last hour as a loop, over NASA's Blue Marble with a GOES satellite's clouds and the towns
-  named. The radar comes from the National Weather Service in the lower 48 and RainViewer anywhere
-  else; the "Radar source" setting (settings screen, or the `radar_source` select) can pick either
-  always. "Show the radar" asks for it directly. On a Show, Home Assistant's `weather_show` and
-  `radar_show` actions open the forecast and the rain map, for a dashboard button or an automation.
+- **Weather**: the device's own, with no Home Assistant: Open-Meteo at the place set on the setup page
+  ("Where this device is"), which the rain map, the weather alerts and the sun's times are for too.
+  Until the place is set there is no weather. On a Show it is set under the settings screen's
+  **Apps** (the weather's switch and gear, its place typed on the screen's keyboard), and nothing
+  about it is offered to or taken from Home Assistant. The forecast
+  page (after a weather question, or Show beside Weather) has a Radar button: the rain map centered
+  on the device's place, the last hour as a loop, over NASA's Blue Marble with a GOES satellite's
+  clouds and the towns named. The radar comes from the National Weather Service in the lower 48 and
+  RainViewer anywhere else; the "Radar source" setting on the settings screen can pick either
+  always. "Show the radar" asks for it directly.
 - **Weather alerts** (U.S. and Europe): the official alerts in force at home put a badge on the
   clock (a pill on the Spot) and pills over the rain map; a tap opens the alert's whole text, swiped
-  sideways to the next. Home Assistant's country picks where they come from. In the U.S. they are
+  sideways to the next. The place's country picks where they come from. In the U.S. they are
   the National Weather Service's, with their storm polygons and counties outlined on the map. In a
   country MeteoAlarm covers they are [MeteoAlarm](https://meteoalarm.org)'s, the national weather
   services' own warnings, yellow, orange or red, in the words the service issued them in: in the
@@ -76,11 +76,9 @@ project started on:
   minutes while the screen is drawing, the longest MeteoAlarm's
   [terms](https://meteoalarm.org/en/live/page/terms-and-conditions) let what is shown lag behind
   meteoalarm.org, the feed is asked whether it changed, and read again (a few megabytes for a big
-  country) only when it did, or after an hour. With no country set in Home Assistant, MeteoAlarm is
-  still used for a home in one of its regions, but **a home in a country whose warnings come as
-  outlines (the U.K., Switzerland, Sweden, Norway, Estonia, Luxembourg, Ukraine, Andorra, Israel)
-  gets no alerts without Home Assistant's country**, since the source follows the country. On unless
-  turned off ("Weather alerts" on the settings screen, or the `weather_alerts` switch). They are a
+  country) only when it did, or after an hour. The place's country comes from looking the place up
+  on the setup page, so it is always there for a place set there. On unless turned off ("Weather
+  alerts" on the settings screen). They are a
   convenience, not an alert device: they make no sound, and a device that is off, offline or dark at
   night can miss one. For warnings that must wake you, keep a weather radio or your phone's
   emergency alerts. MeteoAlarm's terms ask redistributors to say: time delays between this device

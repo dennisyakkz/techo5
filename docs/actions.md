@@ -40,7 +40,7 @@ without administrator rights, rather than your own. The device renews that acces
 > **Good to know**
 >
 > Several other actions depend on this being set first: `home_show_camera` and
-> `home_show_camera_sound`, `home_weather`, `home_cameras`' automatic camera list (All, when called
+> `home_show_camera_sound`, `home_cameras`' automatic camera list (All, when called
 > with `cameras` empty), `home_slideshow`, Home Assistant's Radio Browser lists on the Radio page, and the
 > player's star. They all fetch in the background, so the action itself succeeds either way. Without
 > the token they show or offer nothing, and the camera actions open the view with
@@ -2422,30 +2422,6 @@ screen somebody turned off stays off. Fails on a device that has no list chosen 
 action: esphome.kitchen_todo_show
 ```
 
-## Show the forecast or the rain map
-
-In YAML, refer to these actions as `esphome.<node>_weather_show` and `esphome.<node>_radar_show`.
-
-`weather_show` opens the forecast page on a Show, as a tap on the weather on the home screen does;
-`radar_show` opens the rain map, as the page's Radar button does. The button turns between the two,
-a tap anywhere else puts the page away, and it closes on its own after 30 seconds. Either one takes
-the place of an open weather alert page, and of the calendar. At night it lights a screen the night
-has put out, at the night light's level (or at half brightness with no night light), and shows over
-the red night clock; the night comes back once the page closes. A screen somebody turned off stays
-off: the action still works, and the page is there if the screen is turned on before it closes. Fails
-on a device set to no weather (choose a source with `home_weather`, the "Weather source" select, or
-Settings, General, Weather). No arguments. For a dashboard card that opens the page on whichever
-device it is tapped on, see [Weather](dashboards.md#weather) in the dashboards guide.
-
-```yaml
-action: esphome.office_weather_show
-```
-
-```yaml
-# A storm warning: the rain map up on the kitchen Show.
-action: esphome.kitchen_radar_show
-```
-
 ## Choose the calendars that pop up
 
 In YAML, refer to this action as `esphome.<node>_calendar_popup_sources`.
@@ -2709,27 +2685,6 @@ it ("Playback"); the **Now playing source** sensor reads `Playback`.
     media_content_type: music
 ```
 
-## Choose the weather shown on the idle screen
-
-In YAML, refer to this action as `esphome.<node>_home_weather`.
-
-Sets which weather forecast the device's clock/idle screen shows. Screen devices only. Needs
-`home_assistant` set up first, or no forecast will show.
-
-### entity (Can be empty)
-
-*string*
-
-A `weather.*` entity to show, `default` (or left blank) for Home Assistant's own forecast
-(`weather.forecast_home`, the one set up automatically for the home's location), or `none` to show
-no weather at all. Matching is case-insensitive.
-
-```yaml
-action: esphome.office_home_weather
-data:
-  entity: weather.forecast_home
-```
-
 ## Show chips along the foot of the clock
 
 In YAML, refer to this action as `esphome.<node>_home_glance`.
@@ -2928,29 +2883,6 @@ mode: single
 Home Assistant's `www` folder (inside its config folder) and use
 `http://<home-assistant-address>:8123/local/<file>.mp3` as `media_content_id`; the now-playing
 page shows the file's name. A long recording works best, since a file stops when it ends.
-
-## Center the rain map and weather alerts somewhere else
-
-In YAML, refer to this action as `esphome.<node>_home_location`.
-
-The rain map and the weather alerts are centered on Home Assistant's home. A device that lives
-somewhere else, with family in another town, can be given a zone of its own instead: create the zone in
-Home Assistant (**Settings → Areas, labels & zones → Zones**), then give its entity here. Screen devices
-only. Set its weather with [`home_weather`](#choose-the-weather-shown-on-the-idle-screen) as well, for
-a forecast for the same place.
-
-### zone (Required)
-
-*string*
-
-A `zone.*` entity, or empty (or `home`) for Home Assistant's home again. A zone Home Assistant doesn't
-know leaves the rain map and alerts saying the location isn't known, rather than showing home's.
-
-```yaml
-action: esphome.office_home_location
-data:
-  zone: zone.cabin
-```
 
 ## Set the slideshow's photo source
 

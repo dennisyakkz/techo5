@@ -5,12 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
-	"sync"
 	"time"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
-	"github.com/HuskerMinion/techo5/echod/internal/lib/hass"
 )
 
 // Where the radar comes from. RainViewer covers the world; in the lower 48 the U.S. National Weather
@@ -63,31 +60,9 @@ func radarSourceFor(lat, lon float64) (src radarSource, note string) {
 	return rainViewer, ""
 }
 
-// The country Home Assistant is set to, asked once (and again after a while if it could not be):
-// the lower 48's box also holds Toronto, Vancouver and Tijuana, and the country tells them apart.
-var country struct {
-	sync.Mutex
-	code  string
-	asked time.Time
-}
-
-// homeCountry is Home Assistant's country code, or "" when not known (not set, or not asked yet).
-func homeCountry() string {
-	country.Lock()
-	defer country.Unlock()
-	if country.code != "" || time.Since(country.asked) < 10*time.Minute {
-		return country.code
-	}
-	if !hass.Get().Ready() {
-		// No Home Assistant to ask: the place kept on the device says, when there is one.
-		return config.Get().Home.Place.Country
-	}
-	country.asked = time.Now()
-	if c, err := hass.Get().Config(); err == nil {
-		country.code = strings.ToUpper(strings.TrimSpace(c.Country))
-	}
-	return country.code
-}
+// homeCountry is the country of the place kept on the device, or "" when it is not set: the lower 48's
+// box also holds Toronto, Vancouver and Tijuana, and the country tells them apart.
+func homeCountry() string { return config.Get().Home.Place.Country }
 
 // countryMayBeUS is whether home may be in the U.S.: the country says so, or does not say.
 func countryMayBeUS() bool {

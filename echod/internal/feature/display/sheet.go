@@ -184,12 +184,15 @@ func categoryRows(sv sheetView) (rows []settingRow, note string) {
 			sub = tr("ui_open_the_dashboard_or_the_deck_or_nothing")
 		}
 		rows = append(rows, settingRow{id: "clocktap", label: tr("tap_on_the_clock"), sub: sub, kind: ctlChoice, value: clockTapChoices()[clockTapIndex()].label})
-		rows = append(rows,
-			settingRow{label: tr("weather"), kind: ctlHeading},
-			settingRow{id: "weatherfx", label: tr("weather_animation"), sub: tr("rain_snow_and_storms_move_on_the_forecast"), kind: ctlToggle, on: weatherAnimation.Load()},
-			settingRow{id: "alerts", label: tr("weather_alerts"), sub: tr("official_weather_alerts_for_home"), kind: ctlToggle, on: home.AlertsOn()},
-			settingRow{id: "radarsrc", label: tr("radar_source"), sub: tr("automatic_uses_the_nws_in_the_lower_48"), kind: ctlChoice, value: home.RadarSourceOptions()[home.RadarSourceIndex()]},
-		)
+		// The weather's settings are on its page under Apps, where there is one (sheet_apps.go).
+		if !hasApps {
+			rows = append(rows,
+				settingRow{label: tr("weather"), kind: ctlHeading},
+				settingRow{id: "weatherfx", label: tr("weather_animation"), sub: tr("rain_snow_and_storms_move_on_the_forecast"), kind: ctlToggle, on: weatherAnimation.Load()},
+				settingRow{id: "alerts", label: tr("weather_alerts"), sub: tr("official_weather_alerts_for_home"), kind: ctlToggle, on: home.AlertsOn()},
+				settingRow{id: "radarsrc", label: tr("radar_source"), sub: tr("automatic_uses_the_nws_in_the_lower_48"), kind: ctlChoice, value: home.RadarSourceOptions()[home.RadarSourceIndex()]},
+			)
+		}
 		// How the calendar looks, on a screen with a calendar page and once it shows a calendar.
 		rows = append(rows, calendarLookRows()...)
 		rows = append(rows,
@@ -410,8 +413,10 @@ func generalRows(sv sheetView) []settingRow {
 	}
 	rows := []settingRow{{label: tr("name"), sub: tr("change_it_on_the_setup_page"), kind: ctlValue, value: st.name}}
 	rows = append(rows, calendarRows()...)
+	if !hasApps { // else on the weather's page under Apps (sheet_apps.go)
+		rows = append(rows, settingRow{id: "weather", label: tr("weather"), sub: tr("shown_with_the_clock"), kind: ctlChoice, value: st.weather, button: tr("ui_show")})
+	}
 	rows = append(rows,
-		settingRow{id: "weather", label: tr("weather"), sub: tr("shown_with_the_clock"), kind: ctlChoice, value: st.weather, button: tr("ui_show")},
 		settingRow{id: "timezone", label: tr("time_zone"), sub: zoneSub(), kind: ctlChoice, value: zoneValue()},
 		settingRow{id: "screenlang", label: tr("screen_language"), sub: tr("its_dates_its_weather_and_what_it_listens_for"),
 			kind: ctlChoice, value: langLabels()[langIndex()]},
@@ -557,7 +562,7 @@ func tailscaleSub(s tailscale.Status) string {
 // catByName is a category from its rail name or card title in any case, for /screen.png?sheet= and
 // Home Assistant; the old tab names still work.
 func catByName(name string) (category, bool) {
-	for c := category(0); c < categories; c++ {
+	for c := category(0); c < railCategories; c++ {
 		if strings.EqualFold(categoryNames[c], name) || strings.EqualFold(categoryTitles[c], name) {
 			return c, true
 		}
@@ -781,19 +786,7 @@ func pickerForRaw(id string, sv sheetView) (pickerView, bool) {
 		}
 		return p, true
 	case "weather":
-		_, names, cur := home.Get().WeatherChoices()
-		if sv.st.demo {
-			// Weather entities are often named for the street they are on.
-			n := 0
-			for i := 2; i < len(names); i++ {
-				if i == cur {
-					names[i] = "Home"
-					continue
-				}
-				n++
-				names[i] = fmt.Sprintf(tr("weather_number"), n)
-			}
-		}
+		names, cur := home.Get().WeatherChoices()
 		return pickerView{title: tr("weather"), opts: names, cur: cur}, len(names) > 0
 	case "updates":
 		p := pickerView{title: tr("updates"), cur: -1}
@@ -1049,9 +1042,9 @@ func (d *Display) choose(id string, i int) {
 			d.openPicker("follow") // stays open, for ticking another
 		}
 	case "weather":
-		if entities, _, _ := home.Get().WeatherChoices(); i < len(entities) {
-			e := entities[i]
-			safe.Go("weather source from the screen", func() { home.Get().ChooseWeather(e) })
+		if names, _ := home.Get().WeatherChoices(); i < len(names) {
+			on := i > 0 // none first, then the device's own
+			safe.Go("weather choice from the screen", func() { home.Get().ChooseWeather(on) })
 		}
 	case "updates":
 		if chans := update.Channels(); i < len(chans) {
@@ -1153,7 +1146,7 @@ func (d *Display) nextTap(x, y int) {
 	case zoneCat:
 		d.tabFirst(z.cat, func() {
 			d.mu.Lock()
-			d.cat, d.picker, d.restartArm, d.draft, d.colors = z.cat, "", time.Time{}, nil, false
+			d.cat, d.picker, d.restartArm, d.draft, d.colors, d.app = z.cat, "", time.Time{}, nil, false, ""
 			d.cardScroll, d.pickScroll = 0, 0
 			d.mu.Unlock()
 		})

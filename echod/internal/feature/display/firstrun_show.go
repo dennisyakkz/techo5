@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/firstrun"
@@ -157,18 +156,7 @@ func (d *Display) firstRunKey(k string) {
 	if k != "" {
 		fr.typeErr = ""
 	}
-	switch k {
-	case "":
-	case "shift":
-		fr.shifted = !fr.shifted
-	case "symbols":
-		fr.symbols = !fr.symbols
-	case "space":
-		fr.text += " "
-	case "backspace":
-		if _, n := utf8.DecodeLastRuneInString(fr.text); n > 0 {
-			fr.text = fr.text[:len(fr.text)-n]
-		}
+	switch end, _, _ := typeKey(k, &fr.text, &fr.shifted, &fr.symbols, frNameLimit); end {
 	case "cancel":
 		fr.typing, fr.text = "", ""
 	case "join":
@@ -176,14 +164,6 @@ func (d *Display) firstRunKey(k string) {
 		d.firstRunSave(what, strings.TrimSpace(text))
 		d.wake()
 		return
-	default:
-		if fr.shifted && !fr.symbols {
-			k = strings.ToUpper(k)
-			fr.shifted = false
-		}
-		if utf8.RuneCountInString(fr.text) < frNameLimit {
-			fr.text += k
-		}
 	}
 	d.mu.Unlock()
 	d.wake()

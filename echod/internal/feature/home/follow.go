@@ -265,14 +265,16 @@ func playerName(entity string, known []hass.Entity) string {
 	return entity
 }
 
-// refreshPlayers asks Home Assistant which media players it has, and offers them, on the weather list's
-// schedule.
+// playersEvery is how often the list of media players is asked for again, with a token.
+const playersEvery = 6 * time.Hour
+
+// refreshPlayers asks Home Assistant which media players it has, and offers them, every playersEvery.
 func (f *Feature) refreshPlayers() {
 	if !hasScreen {
 		return // following is for a page to show it on
 	}
 	f.mu.Lock()
-	due := time.Since(f.playersAt) > sourcesEvery
+	due := time.Since(f.playersAt) > playersEvery
 	f.mu.Unlock()
 	if !due || !hass.Get().Ready() {
 		return

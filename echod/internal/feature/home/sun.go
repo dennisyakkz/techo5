@@ -106,6 +106,15 @@ func (f *Feature) Place(now time.Time) (lat, lon float64, ok bool) {
 	return k.lat, k.lon, k.placed
 }
 
+// forgetHomePlace has home's place looked up again at the next ask, as after the device's own place
+// changed: the times are worked out again once it is found.
+func forgetHomePlace() {
+	k := &sunKept
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	k.looked, k.retry = "", time.Time{}
+}
+
 // lookUp starts finding home's place, once a day, unless that is under way or waiting to try again.
 // The caller holds mu.
 func (k *sunKeeper) lookUp(now time.Time, day string) {

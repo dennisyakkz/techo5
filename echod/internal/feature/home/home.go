@@ -1,13 +1,12 @@
-// Package home is the house on the screen: the weather on the clock, and a radio page that lists
-// the stations Home Assistant knows and plays one through Home Assistant's own script — the same
-// path the old dashboard's chips used, so favorites, search and the station finder stay where
-// they are. Nothing here is baked in: Home Assistant tells the device which entities to follow and
-// which script to call, through two actions (esphome.<device>_home_weather and _home_radio).
+// Package home is the house on the screen: the weather on the clock, the device's own from
+// Open-Meteo at its place, and a radio page that lists the stations Home Assistant knows and plays
+// one through Home Assistant's own script — the same path the old dashboard's chips used, so
+// favorites, search and the station finder stay where they are. The radio is not baked in: Home
+// Assistant tells the device which entities to follow and which script to call (esphome.<device>_home_radio).
 package home
 
 import (
 	"context"
-	"fmt"
 	"image"
 	"log/slog"
 	neturl "net/url"
@@ -37,9 +36,9 @@ func init() {
 
 // Weather is what the clock shows.
 type Weather struct {
-	Condition string // Home Assistant's state: "partlycloudy", "rain"…
+	Condition string // as Home Assistant names conditions: "partlycloudy", "rainy"…
 	Temp      string // "75°" already formatted, empty when unknown
-	Humidity  string // "64%" from Home Assistant's weather entity, empty when it gives none
+	Humidity  string // "64%" from the weather source, empty when it gives none
 }
 
 // Radio is what the radio page shows.
@@ -112,17 +111,14 @@ type Feature struct {
 	listed   string
 	listedAt time.Time
 
-	// weatherSel picks the weather entity; weathers is Home Assistant's list of them, fetched at
-	// weathersAt.
-	weatherSel  *esphome.Select
-	weatherOpts *component.Options // weatherSel's options
-	radarSel    *esphome.Select    // where the rain map's radar comes from (radar_setting.go)
+	// radarSel is where the rain map's radar comes from (radar_setting.go), kept in step with the
+	// setting; it is not offered to Home Assistant.
+	radarSel *esphome.Select
 
-	// alerts are the weather alerts at home and nearby (alerts.go); alertsSw turns them on and off.
-	alerts     alertState
-	alertsSw   *esphome.Switch
-	weathers   []hass.Entity
-	weathersAt time.Time
+	// alerts are the weather alerts at home and nearby (alerts.go); alertsSw is their setting, kept in
+	// step with it; it is not offered to Home Assistant.
+	alerts   alertState
+	alertsSw *esphome.Switch
 
 	// followSel picks another media player for Now Playing to follow; players is Home Assistant's list of
 	// them, fetched at playersAt (follow.go).
@@ -279,10 +275,10 @@ type Feature struct {
 	slideshowTicks time.Time
 }
 
-// forecastEvery is how often the forecast is refreshed while there is a weather entity.
+// forecastEvery is how often the device's own forecast is fetched while the weather is on.
 const forecastEvery = 30 * time.Minute
 
-// Run keeps the forecast current. Nothing to do without a token or a weather entity.
+// Run keeps the forecast current, and the lists Home Assistant gives for the radio and Now Playing.
 func (f *Feature) Run(ctx context.Context) error {
 	// A station this device asked for is live radio: a drop is fetched again (media resume.go), where
 	// a song would start over.
@@ -293,7 +289,6 @@ func (f *Feature) Run(ctx context.Context) error {
 		go f.slideshowLoop(ctx)
 	}
 	for {
-		f.refreshSources()
 		f.refreshPlayers()
 		f.refreshForecast()
 		select {
@@ -306,26 +301,12 @@ func (f *Feature) Run(ctx context.Context) error {
 	}
 }
 
+// refreshForecast fetches the device's own weather (own_weather.go), when it shows any.
 func (f *Feature) refreshForecast() {
-	entity := config.Get().Home.WeatherEntity()
-	if entity == "" {
+	if !config.Get().Home.WeatherOn() {
 		return
 	}
-	if !hass.Get().Ready() {
-		f.refreshOwnWeather()
-		return
-	}
-	days, err := hass.Get().Forecast(entity)
-	if err != nil {
-		slog.Warn("home: forecast", "err", err)
-		return
-	}
-	// Hourly forecast is optional: integrations without hourly support fall back to daily.
-	hours, _ := hass.Get().HourlyForecast(entity)
-	f.mu.Lock()
-	f.forecast, f.hourly, f.fetched = days, hours, time.Now()
-	f.mu.Unlock()
-	f.Changed.Emit(struct{}{})
+	f.refreshOwnWeather()
 }
 
 // Forecast is the daily forecast as last fetched, today first.
@@ -350,7 +331,6 @@ var (
 func Get() *Feature {
 	once.Do(func() {
 		shared = &Feature{poke: make(chan struct{}, 1), metaPoke: make(chan struct{}, 1), nowPoke: make(chan struct{}, 1)}
-		shared.buildWeatherSelect()
 		shared.buildFollowSelect()
 		shared.buildLyricsSwitch()
 		shared.buildRadarSelect()
@@ -493,8 +473,6 @@ func (f *Feature) Restore(c config.Config) {
 		naming.Add(1)
 		safe.Go("immich album name at start", func() { defer naming.Done(); f.nameImmichAlbumSoon(id) })
 	}
-	f.weatherOpts.Restore(weatherOptions(c.Home))
-	f.weatherSel.Set(chosenOption(c.Home))
 	f.followOpts.Restore(followOptions(c.Home))
 	f.followSel.Set(followOption(c.Home))
 	f.lyricsSw.Set(c.Home.Lyrics)
@@ -538,13 +516,6 @@ func (f *Feature) Restore(c config.Config) {
 
 func (f *Feature) want(h config.Home) {
 	var keys []hastate.Key
-	if w := h.WeatherEntity(); w != "" {
-		keys = append(keys, hastate.Key{Entity: w}, hastate.Key{Entity: w, Attribute: "temperature"},
-			hastate.Key{Entity: w, Attribute: "temperature_unit"}, hastate.Key{Entity: w, Attribute: "friendly_name"})
-	}
-	// Where the rain map and weather alerts are centered: home, or the zone this device was given.
-	zone := h.HomeZone()
-	keys = append(keys, hastate.Key{Entity: zone, Attribute: "latitude"}, hastate.Key{Entity: zone, Attribute: "longitude"})
 	for _, s := range h.Radio.Stations {
 		keys = append(keys, hastate.Key{Entity: s, Attribute: "options"})
 	}
@@ -588,60 +559,18 @@ func (f *Feature) want(h config.Home) {
 	hastate.Get().Follow("home", keys...)
 }
 
-// locationAction centers the rain map and weather alerts on a zone rather than home, for a device in
-// another house: "zone.cabin", or empty (or "home") for home again.
-func (f *Feature) locationAction() *esphome.Action {
-	return &esphome.Action{
-		Name: "home_location",
-		Args: []esphome.Arg{{Name: "zone", Type: esphome.ArgString}},
-		Run: func(c esphome.Call) (any, error) {
-			zone := strings.ToLower(strings.TrimSpace(c.String("zone")))
-			switch zone {
-			case "", "home", config.HomeZoneDefault:
-				zone = ""
-			default:
-				if !strings.HasPrefix(zone, "zone.") || len(zone) == len("zone.") {
-					return nil, fmt.Errorf("home_location: %q is not a zone entity, like zone.cabin", zone)
-				}
-			}
-			if err := config.Set().Home().Location(zone); err != nil {
-				return nil, err
-			}
-			slog.Info("home: location", "zone", config.Get().Home.HomeZone())
-			f.rewire()
-			return nil, nil
-		},
-	}
-}
-
-// Actions are how Home Assistant configures this: which weather entity to show, and how the
-// radio page is wired. Both persist and take effect at the next connection.
+// Actions are how Home Assistant configures this: how the radio page is wired, the cameras, the
+// slideshow and the lists. They persist and take effect at the next connection.
 func (f *Feature) Actions() []*esphome.Action {
 	actions := append(append(f.cameraActions(), f.gridActions()...), f.accessAction(), f.go2rtcAction())
 	if hasScreen {
-		actions = append(actions, f.slideshowAction(), f.calendarAction(), f.todoAction(), f.locationAction(), f.cameraButtonsAction())
+		actions = append(actions, f.slideshowAction(), f.calendarAction(), f.todoAction(), f.cameraButtonsAction())
 	}
 	if hasGlance {
 		actions = append(actions, f.glanceAction())
 	}
 	actions = append(actions, f.stationAction())
 	return append(actions, []*esphome.Action{
-		{
-			Name: "home_weather",
-			Args: []esphome.Arg{{Name: "entity", Type: esphome.ArgString}},
-			Run: func(c esphome.Call) (any, error) {
-				// An entity; "default" for Home Assistant's own forecast, "none" for no weather.
-				switch entity := strings.TrimSpace(c.String("entity")); strings.ToLower(entity) {
-				case "", "default":
-					f.ChooseWeather(config.DefaultWeather)
-				case config.WeatherOff:
-					f.ChooseWeather("")
-				default:
-					f.ChooseWeather(entity)
-				}
-				return nil, nil
-			},
-		},
 		{
 			Name: "home_radio",
 			Args: []esphome.Arg{
@@ -716,35 +645,19 @@ func (f *Feature) accessAction() *esphome.Action {
 	}
 }
 
-// Poke has the forecast fetched again now, as after the place it is for has changed.
-func (f *Feature) Poke() { f.wake() }
+// Poke has the forecast fetched again now, as after the place it is for has changed, and home's place
+// looked up again for the sun's times, the rain map and the alerts.
+func (f *Feature) Poke() {
+	forgetHomePlace()
+	f.wake()
+}
 
-// Weather is the current reading for the clock.
+// Weather is the current reading for the clock: the device's own, as the sky looks at home now.
 func (f *Feature) Weather() Weather {
-	entity := config.Get().Home.WeatherEntity()
-	if entity == "" {
+	if !config.Get().Home.WeatherOn() {
 		return Weather{}
 	}
-	t := hastate.Get()
-	w := Weather{Condition: t.State(entity)}
-	if w.Condition == "unknown" || w.Condition == "unavailable" {
-		w.Condition = ""
-	}
-	// Nothing from Home Assistant: the device's own, when it has fetched some.
-	if w.Condition == "" {
-		w = f.ownWeather()
-	} else if temp, ok := t.Value(entity, "temperature"); ok && temp != "" && temp != "None" {
-		if i := strings.IndexByte(temp, '.'); i > 0 {
-			temp = temp[:i]
-		}
-		w.Temp = temp + "°"
-		if h, ok := t.Value(entity, "humidity"); ok && h != "" && h != "None" {
-			if i := strings.IndexByte(h, '.'); i > 0 {
-				h = h[:i]
-			}
-			w.Humidity = h + "%"
-		}
-	}
+	w := f.ownWeather()
 	w.Condition = f.SkyAt(w.Condition, time.Now())
 	return w
 }

@@ -29,6 +29,13 @@ func TestClockLayoutRowsOpenAndChoose(t *testing.T) {
 			t.Errorf("%s: chose the second, the list has %d", row.id, p.cur)
 		}
 	}
+	// Weather position is on the weather's page under Apps now, and works the same from there.
+	d := &Display{poke: make(chan struct{}, 1)}
+	d.rowTap("weatherpos", partMain, 0)
+	if d.picker != "weatherpos" {
+		t.Errorf("weatherpos: a tap opened %q", d.picker)
+	}
+	d.choose("weatherpos", 1)
 	if !weatherOnRight() {
 		t.Error("Weather position's second choice is not the top right")
 	}

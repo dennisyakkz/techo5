@@ -44,6 +44,16 @@ func calendarLookRows() []settingRow { return nil }
 
 // deviceCard, devicePicker, deviceChoose and deviceRowTap are the Show's own cards, lists and rows;
 // the Spot has none of its own.
+// hasApps is the Show's Apps category, which the Spot has not: its grid is the six before it, and each
+// app's settings stay in the categories they were in.
+const hasApps = false
+
+// railCategories is how many categories the Spot's grid shows.
+const railCategories = catApps
+
+// appsBack is the Show's, whose Apps category the Spot has not.
+func (d *Display) appsBack() {}
+
 func deviceCard(sheetView) (cardView, bool)             { return cardView{}, false }
 func devicePicker(string, sheetView) (pickerView, bool) { return pickerView{}, false }
 func (d *Display) deviceChoose(string, int)             {}
@@ -278,7 +288,7 @@ func (r *roundRenderer) categoryTiles(sel category) {
 	r.centeredText(fc.header, tr("settings"), 70, cream)
 	const tw, th, gap = 142, 96, 12
 	x0, y0 := center-tw-gap/2, 96
-	for c := category(0); c < categories; c++ {
+	for c := category(0); c < railCategories; c++ {
 		col, row := int(c)%2, int(c)/2
 		b := image.Rect(x0+col*(tw+gap), y0+row*(th+gap), x0+col*(tw+gap)+tw, y0+row*(th+gap)+th)
 		fg := lerp(dim, cream, 0.45)

@@ -300,12 +300,24 @@ next one from the new list is ready. Otherwise the device reads the list again e
 
 ## 3. Weather
 
-With access set up (step 1), the clock shows Home Assistant's own forecast for your home with no
-setup at all. To use a different `weather.*` entity, or none, use
-[`home_weather`](actions.md#choose-the-weather-shown-on-the-idle-screen). Settings → Display also
-has **Weather animation**, **Weather alerts** and **Radar source** (alerts are from the National
-Weather Service in the U.S. and MeteoAlarm in Europe, by Home Assistant's country, so set the country
-in Home Assistant's general settings).
+The weather runs on the device alone, with no Home Assistant. On a Show it is an app: settings
+screen, **Apps**, where its switch turns it on and off and its gear opens its page, with every
+weather setting under four headings:
+
+- **General**: on or off, the units (Automatic is Fahrenheit in the U.S. and Celsius elsewhere), and
+  the forecast page.
+- **Location**: the device's place. **Search** brings up the keyboard: type a town (with its region
+  or country if need be) or a postcode, and the place found is kept, or chosen from a list when there
+  are several.
+- **Look**: the weather animation and the weather's corner over the clock.
+- **Sources**: the forecast (Open-Meteo, free and without an account), the rain map's radar (the
+  National Weather Service in the lower 48, RainViewer anywhere), and the weather alerts (the
+  National Weather Service in the U.S., MeteoAlarm in Europe, by the place's country).
+
+The place can also be set on the setup page under **Where this device is**, which can set the time
+zone from it too. The clock, the forecast page, the rain map, the weather alerts and the sun's times
+are all for that place; until it is set there is no weather. On a Spot these settings are where they
+were, under Display and General. None of them are offered to Home Assistant.
 
 ## 4. Cameras
 

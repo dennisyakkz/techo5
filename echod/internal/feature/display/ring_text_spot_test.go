@@ -120,7 +120,7 @@ func TestContactMessagesFitInEveryLanguage(t *testing.T) {
 		if err := config.Set().Screen().Language(lang); err != nil {
 			t.Fatal(err)
 		}
-		for _, key := range []string{"ui_no_contacts_yet", "ui_set_house_word_to_call_other_devices", "drawer_no_peers", "weather_no_reading_from_home_assistant", "weather_forecast_needs_a_home_assistant_token"} {
+		for _, key := range []string{"ui_no_contacts_yet", "ui_set_house_word_to_call_other_devices", "drawer_no_peers", "weather_set_the_place"} {
 			lines, more := r.paragraphLines(r.body, strings.Fields(locale.Text(lang, key)), 230, 4)
 			if key[0] == 'w' {
 				lines, more = r.paragraphLines(r.small, strings.Fields(locale.Text(lang, key)), 310, 2)

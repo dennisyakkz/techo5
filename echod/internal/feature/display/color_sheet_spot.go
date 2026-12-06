@@ -27,7 +27,7 @@ func (d *Display) tileAction(t *dashTile) {
 		return
 	}
 	if v := t.action.View; v == dashboard.WeatherPath || v == dashboard.RadarPath {
-		if config.Get().Home.WeatherEntity() != "" {
+		if config.Get().Home.WeatherOn() {
 			slog.Info("dashboard weather tile", "radar", v == dashboard.RadarPath)
 			d.locked(func() {
 				d.openMenu(modeWeather, "")

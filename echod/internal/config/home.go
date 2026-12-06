@@ -7,23 +7,20 @@ import (
 	"strings"
 )
 
-// Home is what the device shows and reaches for in Home Assistant beyond its own entities: a
-// weather entity for the clock screen, and the radio — the selects whose options are the
-// stations, the text that names what is playing, and the script that plays one. All of it is
-// set from Home Assistant through the device's actions, so nothing here is baked in.
+// Home is what the device shows of the house: its weather, from Open-Meteo at its own place, and what
+// it reaches for in Home Assistant beyond its own entities, the radio — the selects whose options are
+// the stations, the text that names what is playing, and the script that plays one, set from Home
+// Assistant through the device's actions.
 type Home struct {
 	// Area is the room the device is in, as first run (display/firstrun.go) chose it: told to Home
 	// Assistant as the device's suggested area, which it puts the device in when it adds it. Empty
 	// suggests none.
 	Area string `json:"area,omitempty"`
 
-	// Weather is a weather.* entity shown on the idle screen. Empty is DefaultWeather, the forecast
-	// every Home Assistant sets up on its own, or, when Home Assistant listed weather entities and
-	// that is not among them, the first it listed; WeatherOff shows none.
+	// Weather is whether the device shows weather: WeatherOff for none, anything else for its own,
+	// fetched from Open-Meteo at Place. It needs no Home Assistant. A config from before, which named a
+	// Home Assistant weather entity here, reads as on.
 	Weather string `json:"weather,omitempty"`
-
-	// WeatherSources are the weather entities Home Assistant listed last, offered as choices.
-	WeatherSources []string `json:"weather_sources,omitempty"`
 
 	// FollowPlayer and FollowMore are the other media players Now Playing shows while this device plays
 	// nothing of its own (Followed), the first chosen and the rest; empty follows none. The first is
@@ -36,13 +33,9 @@ type Home struct {
 	// Lyrics shows the words of the song on Now Playing, looked up at LRCLIB by title and artist.
 	Lyrics bool `json:"lyrics,omitempty"`
 
-	// Location is a zone.* entity the rain map and weather alerts are centered on, for a device that
-	// is somewhere other than home (a family device in another house). Empty is Home Assistant's home.
-	Location string `json:"location,omitempty"`
-
-	// Place is where the device is, kept on the device: for weather, alerts and the rain map when
-	// there is no Home Assistant to say where home is (Home Assistant's own location wins when there
-	// is). Set on the setup page from a ZIP code or a town.
+	// Place is where the device is, kept on the device: for its weather, the weather alerts, the rain
+	// map and the sun's times. Until it is set there is none of them. Set on the setup page from a ZIP
+	// code or a town.
 	Place Place `json:"place"`
 
 	// Units is how temperatures are shown when the device fetches its own weather: UnitsF, UnitsC, or
@@ -287,38 +280,11 @@ type Station struct {
 // MaxOwnStations is as many as the device keeps: a short list somebody typed, not a library.
 const MaxOwnStations = 20
 
-// DefaultWeather is Home Assistant's own forecast (Met.no), which a new installation sets up for its
-// home location.
-const DefaultWeather = "weather.forecast_home"
-
 // WeatherOff is the choice of no weather at all.
 const WeatherOff = "none"
 
-// WeatherEntity is the weather entity to show, empty for none.
-// HomeZone is the zone the rain map and weather alerts are centered on: Location, or zone.home.
-func (h Home) HomeZone() string {
-	if h.Location != "" {
-		return h.Location
-	}
-	return HomeZoneDefault
-}
-
-// HomeZoneDefault is Home Assistant's own home.
-const HomeZoneDefault = "zone.home"
-
-func (h Home) WeatherEntity() string {
-	switch h.Weather {
-	case "":
-		// An installation whose own forecast was removed or renamed still shows a forecast.
-		if len(h.WeatherSources) > 0 && !slices.Contains(h.WeatherSources, DefaultWeather) {
-			return h.WeatherSources[0]
-		}
-		return DefaultWeather
-	case WeatherOff:
-		return ""
-	}
-	return h.Weather
-}
+// WeatherOn is whether the device shows weather: its own, from Open-Meteo at Place.
+func (h Home) WeatherOn() bool { return h.Weather != WeatherOff }
 
 // The radio page's lists.
 const (
@@ -375,10 +341,6 @@ func (w HomeWriter) Place(p Place) error {
 
 func (w HomeWriter) Units(u string) error {
 	return w.st.Update(func(c *Config) { c.Home.Units = u })
-}
-
-func (w HomeWriter) Location(zone string) error {
-	return w.st.Update(func(c *Config) { c.Home.Location = zone })
 }
 
 func (w HomeWriter) Weather(entity string) error {
@@ -480,10 +442,6 @@ func (w HomeWriter) FollowPlayers(ids []string) error {
 
 func (w HomeWriter) PlayerSources(ids []string) error {
 	return w.st.Update(func(c *Config) { c.Home.PlayerSources = ids })
-}
-
-func (w HomeWriter) WeatherSources(ids []string) error {
-	return w.st.Update(func(c *Config) { c.Home.WeatherSources = ids })
 }
 
 func (w HomeWriter) AlertsOff(v bool) error {

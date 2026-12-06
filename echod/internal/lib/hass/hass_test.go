@@ -1,6 +1,7 @@
 package hass
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -200,19 +201,15 @@ func TestForecastDatesWithoutAZone(t *testing.T) {
 // A forecast whose dates can't be read at all counts its days from today, one after another, rather
 // than leaving every one of them a Monday.
 func TestForecastDaysCountFromTodayWhenUnreadable(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Write([]byte(`{"service_response":{"weather.home":{"forecast":[
-			{"datetime":"2026-10-23T00:00:00","condition":"rainy","temperature":14,"templow":7.6},
-			{"datetime":"2026-10-24T00:00:00","condition":"cloudy","temperature":12,"templow":6},
-			{"datetime":"soon","condition":"sunny","temperature":15,"templow":5},
-			{"condition":"sunny","temperature":16,"templow":5}]}}}`))
-	}))
-	defer srv.Close()
-	c := &Client{acc: access{URL: srv.URL, Token: "secret"}, http: &http.Client{}}
-	days, err := c.Forecast("weather.home")
-	if err != nil {
+	var entries []forecastEntry
+	if err := json.Unmarshal([]byte(`[
+		{"datetime":"2026-10-23T00:00:00","condition":"rainy","temperature":14,"templow":7.6},
+		{"datetime":"2026-10-24T00:00:00","condition":"cloudy","temperature":12,"templow":6},
+		{"datetime":"soon","condition":"sunny","temperature":15,"templow":5},
+		{"condition":"sunny","temperature":16,"templow":5}]`), &entries); err != nil {
 		t.Fatal(err)
 	}
+	days := forecastDays(entries, forecastStep("daily"))
 	today := time.Now()
 	want := []string{"2026-10-23", "2026-10-24", today.AddDate(0, 0, 2).Format("2006-01-02"), today.AddDate(0, 0, 3).Format("2006-01-02")}
 	for i, d := range days {

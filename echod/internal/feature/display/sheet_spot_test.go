@@ -47,11 +47,11 @@ func TestSpotSettingsDraw(t *testing.T) {
 			t.Errorf("grid zone %+v is off the panel", z)
 		}
 	}
-	if cats != int(categories) || done != 1 {
-		t.Errorf("grid has %d categories and %d Done, want %d and 1", cats, done, categories)
+	if cats != int(railCategories) || done != 1 {
+		t.Errorf("grid has %d categories and %d Done, want %d and 1", cats, done, railCategories)
 	}
 
-	for c := category(0); c < categories; c++ {
+	for c := category(0); c < railCategories; c++ {
 		r.sheetFace(spotScene(c))
 		back, rows := false, 0
 		for _, z := range r.zones {

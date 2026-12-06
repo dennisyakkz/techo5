@@ -8,7 +8,7 @@ import (
 	"github.com/HuskerMinion/techo5/echod/internal/config"
 )
 
-// A Home Assistant with thousands of media players or weather entities gets a list the select can
+// A Home Assistant with thousands of media players gets a list the select can
 // send: at most optionsMax options and optionBytes in all, with the one chosen always among them.
 func TestOptionsAreCapped(t *testing.T) {
 	var many []string
@@ -17,8 +17,7 @@ func TestOptionsAreCapped(t *testing.T) {
 	}
 	chosen := "media_player.the_one_chosen"
 	for name, opts := range map[string][]string{
-		"follow":  followOptions(config.Home{PlayerSources: many, FollowPlayer: chosen}),
-		"weather": weatherOptions(config.Home{WeatherSources: append([]string{"weather.x"}, many...)}),
+		"follow": followOptions(config.Home{PlayerSources: many, FollowPlayer: chosen}),
 	} {
 		size := 0
 		for _, o := range opts {

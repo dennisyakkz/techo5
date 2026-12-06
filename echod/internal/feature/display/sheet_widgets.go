@@ -127,15 +127,31 @@ func (p *paint) s(n int) int {
 
 // The settings screen's fixed sizes, scaled to the screen in hand. The Base values beside them are
 // the Show 5's, which is the panel every number in this package was chosen on.
-func (p *paint) railW() int       { return p.s(railWBase) }
-func (p *paint) navTop() int      { return p.s(navTopBase) }
-func (p *paint) navH() int        { return p.s(navHBase) }
-func (p *paint) navGap() int      { return p.s(navGapBase) }
+func (p *paint) railW() int  { return p.s(railWBase) }
+func (p *paint) navTop() int { return p.s(navTopBase) }
+func (p *paint) navH() int   { return p.navStep() - p.navGap() }
+func (p *paint) navGap() int { return p.s(navGapBase) }
+
 func (p *paint) cardIn() int      { return p.s(cardInBase) }
 func (p *paint) cardRad() float64 { return float64(p.s(cardRadBase)) }
 func (p *paint) headerH() int     { return p.grownForText(p.s(headerHBase)) }
 func (p *paint) rowH() int        { return p.grownForText(p.s(rowHBase)) }
 func (p *paint) rowIn() int       { return p.s(rowInBase) }
+
+// navStep is a category's place on the rail, its pill and the gap after it: as drawn, unless the rail's
+// categories would run into Done under them on a short panel (the Show 5), when they close up to fit.
+func (p *paint) navStep() int {
+	step := p.s(navHBase + navGapBase)
+	if p.h > 0 {
+		if room := (p.h - p.s(railFoot) - p.navTop()) / int(railCategories); room < step {
+			return room
+		}
+	}
+	return step
+}
+
+// railFoot is the foot of the rail Done takes, under the categories.
+const railFoot = 74
 
 // wordsIn is how far in from the card's edge a row's words start: past its mark, on a row with one.
 func (p *paint) wordsIn(row settingRow) int {
@@ -340,13 +356,16 @@ const (
 	catConnections
 	catSecurity
 	catGeneral
+	// catApps is the apps that run on the device on their own, each on or off and with a page of its
+	// settings (sheet_apps.go). The Show's alone: the Spot's grid is the six before it (railCategories).
+	catApps
 	categories
 )
 
 // categoryNames are the rail's short names; categoryTitles head the card.
-var categoryNames = [categories]string{"Display", "Sound", "Alarms", "Connections", "Privacy", "General"}
+var categoryNames = [categories]string{"Display", "Sound", "Alarms", "Connections", "Privacy", "General", "Apps"}
 
-var categoryTitles = [categories]string{"Display", "Sound & Voice", "Alarms & Timers", "Connections", "Privacy & Security", "General"}
+var categoryTitles = [categories]string{"Display", "Sound & Voice", "Alarms & Timers", "Connections", "Privacy & Security", "General", "Apps"}
 
 var categoryBlurbs = [categories]string{
 	"Brightness, night, theme, home screen and weather",
@@ -355,6 +374,7 @@ var categoryBlurbs = [categories]string{
 	"Wi-Fi, Bluetooth and the Bluetooth proxy",
 	"Remote access and how this device is reached",
 	"Name, weather, updates and restart",
+	"What runs on this device on its own, each on or off",
 }
 
 // controlKind is what sits at the right of a settings row.
@@ -370,6 +390,7 @@ const (
 	ctlDays                        // the seven days of the week, each on or off
 	ctlSwatches                    // a strip of colors for one role of the theme
 	ctlHeading                     // a group's name over the rows under it: shorter, nothing to press
+	ctlApp                         // an app: a switch, and a gear for its settings when button is appGear
 )
 
 type settingRow struct {
@@ -838,6 +859,20 @@ func (r *paint) settingRow(card image.Rectangle, top int, row settingRow) {
 			break
 		}
 		add(whole, partMain) // the whole row flips the switch: a small target otherwise
+	case ctlApp:
+		x := r.toggle(right, cy, row.on)
+		if row.button != "" {
+			// The gear, left of the switch; it and the row open the app's page, the switch turns it on and off.
+			rad := r.s(21)
+			gx := x - r.s(16) - rad
+			b := image.Rect(gx-rad, cy-rad, gx+rad, cy+rad)
+			r.roundFill(b, r.sf(21), surface(5), surface(4))
+			r.roundStroke(b, r.sf(21), r.sk(), ember)
+			r.gear(float64(gx), float64(cy), cream)
+			add(whole, partExtra)
+			add(b.Inset(-r.s(6)), partExtra)
+		}
+		add(image.Rect(x-r.s(14), top, card.Max.X-r.s(8), top+rh), partMain)
 	case ctlSwatches:
 		r.swatchStrip(row, right, cy, top)
 	case ctlDays:
@@ -1005,6 +1040,11 @@ func (r *paint) controlWidth(card image.Rectangle, row settingRow) int {
 	fc := r.faces()
 	switch row.kind {
 	case ctlToggle:
+		return r.s(66)
+	case ctlApp:
+		if row.button != "" {
+			return r.s(66 + 16 + 42)
+		}
 		return r.s(66)
 	case ctlStepper:
 		return r.s(44) + max(r.width(fc.value, row.value), r.s(80)) + r.s(24+44)
@@ -1187,6 +1227,23 @@ func (r *paint) icon(c category, cx, cy int, col color.RGBA) {
 			r.aaLine(x-k*12, ly, x+k*12, ly, w-k*0.4, col)
 			r.aaDisc(x+k*knob, ly, k*3.4, col)
 		}
+	case catApps: // four tiles
+		for _, at := range [][2]float64{{-1, -1}, {1, -1}, {-1, 1}, {1, 1}} {
+			cx, cy := x+at[0]*k*6.5, y+at[1]*k*6.5
+			r.roundStrokeF(cx-k*4.2, cy-k*4.2, cx+k*4.2, cy+k*4.2, k*2, w-k*0.4, col)
+		}
+	}
+}
+
+// gear is a cog of eight teeth centered on (x, y), the sign of an app's settings.
+func (r *paint) gear(x, y float64, col color.RGBA) {
+	k := r.sk()
+	w := k * 2.4
+	r.aaRing(x, y, k*7, w, 0, 2*math.Pi, col)
+	r.aaRing(x, y, k*2.6, w*0.8, 0, 2*math.Pi, col)
+	for i := range 8 {
+		a := float64(i) * math.Pi / 4
+		r.aaLine(x+k*8*math.Cos(a), y+k*8*math.Sin(a), x+k*11*math.Cos(a), y+k*11*math.Sin(a), w*1.3, col)
 	}
 }
 
@@ -1440,6 +1497,6 @@ func (r *paint) aaDisc(cx, cy, rad float64, c color.RGBA) {
 }
 
 // Keys are presentation only; categoryNames remain stable for API lookups.
-var categoryNameKeys = [categories]string{"ui_display", "ui_sound", "ui_alarms", "ui_connections", "ui_privacy", "ui_general"}
-var categoryTitleKeys = [categories]string{"ui_display", "ui_sound_voice", "ui_alarms_timers", "ui_connections", "ui_privacy_security", "ui_general"}
-var categoryBlurbKeys = [categories]string{"ui_brightness_night_theme_home_screen_and_weather", "ui_volume_voice_quiet_hours_and_music", "ui_alarms_on_this_device_and_how_they_ring", "ui_wi_fi_bluetooth_and_the_bluetooth_proxy", "ui_remote_access_and_how_this_device_is_reached", "ui_name_weather_updates_and_restart"}
+var categoryNameKeys = [categories]string{"ui_display", "ui_sound", "ui_alarms", "ui_connections", "ui_privacy", "ui_general", "ui_apps"}
+var categoryTitleKeys = [categories]string{"ui_display", "ui_sound_voice", "ui_alarms_timers", "ui_connections", "ui_privacy_security", "ui_general", "ui_apps"}
+var categoryBlurbKeys = [categories]string{"ui_brightness_night_theme_home_screen_and_weather", "ui_volume_voice_quiet_hours_and_music", "ui_alarms_on_this_device_and_how_they_ring", "ui_wi_fi_bluetooth_and_the_bluetooth_proxy", "ui_remote_access_and_how_this_device_is_reached", "ui_name_weather_updates_and_restart", "ui_apps_blurb"}

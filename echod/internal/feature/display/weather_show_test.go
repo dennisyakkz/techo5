@@ -16,59 +16,32 @@ import (
 	"github.com/HuskerMinion/techo5/echod/internal/hardware/touch"
 )
 
-// runAction runs one of the display's actions by its name, as Home Assistant would.
-func runAction(t *testing.T, d *Display, name string) error {
-	t.Helper()
-	for _, a := range d.Actions() {
-		if a.Name == name {
-			_, err := a.Run(esphome.Call{})
-			return err
-		}
-	}
-	t.Fatalf("no %s action", name)
+// askWeather puts the forecast or the rain map up as a page asked for, as the dashboard's weather and
+// rain map cards do (tileAction): over the night too.
+func askWeather(d *Display, radar bool) error {
+	d.ShowWeather(radar)
+	d.askedAtNight(time.Now())
 	return nil
 }
 
-// weather_show puts the forecast up and radar_show the rain map, each over the other, as the page's
-// own button turns between them.
-func TestWeatherShowAndRadarShow(t *testing.T) {
+// The forecast and the rain map, asked for, each go up over the other, as the page's own button turns
+// between them.
+func TestAskedForWeatherAndRadar(t *testing.T) {
 	d := nightTestDisplay(t)
-	if err := runAction(t, d, "weather_show"); err != nil {
-		t.Fatalf("weather_show: %v", err)
+	if err := askWeather(d, false); err != nil || !time.Now().Before(d.weatherUntil) || d.radar {
+		t.Fatalf("the forecast: up until %v, radar %v", d.weatherUntil, d.radar)
 	}
-	if !time.Now().Before(d.weatherUntil) || d.radar {
-		t.Fatalf("weather_show: up until %v, radar %v", d.weatherUntil, d.radar)
+	if err := askWeather(d, true); err != nil || !time.Now().Before(d.weatherUntil) || !d.radar {
+		t.Fatalf("the rain map: up until %v, radar %v", d.weatherUntil, d.radar)
 	}
-	if err := runAction(t, d, "radar_show"); err != nil {
-		t.Fatalf("radar_show: %v", err)
-	}
-	if !time.Now().Before(d.weatherUntil) || !d.radar {
-		t.Fatalf("radar_show: up until %v, radar %v", d.weatherUntil, d.radar)
-	}
-	if err := runAction(t, d, "weather_show"); err != nil || d.radar {
-		t.Errorf("weather_show over the rain map: %v, radar %v", err, d.radar)
+	if err := askWeather(d, false); err != nil || d.radar {
+		t.Errorf("the forecast over the rain map: radar %v", d.radar)
 	}
 }
 
-// With the weather set to none, neither opens, and Home Assistant is told why.
-func TestNoWeatherNoWeatherShow(t *testing.T) {
-	d := nightTestDisplay(t)
-	if err := config.Set().Home().Weather(config.WeatherOff); err != nil {
-		t.Fatal(err)
-	}
-	for _, name := range []string{"weather_show", "radar_show"} {
-		if err := runAction(t, d, name); err == nil {
-			t.Errorf("%s worked with no weather", name)
-		}
-	}
-	if !d.weatherUntil.IsZero() || d.radar {
-		t.Errorf("the weather page went up anyway: until %v, radar %v", d.weatherUntil, d.radar)
-	}
-}
-
-// At night, weather_show and radar_show on a screen the night put out light it for the page, at the
+// At night, the forecast or rain map asked for on a screen the night put out light it for the page, at the
 // night light's level when one is set and at the night's half brightness when not, and the night
-// leaves it lit while the page is up: the action no longer works on a screen nobody can see. Once the
+// leaves it lit while the page is up: asking no longer works on a screen nobody can see. Once the
 // page has gone, the night has the screen back.
 func TestWeatherShowLiftsTheNight(t *testing.T) {
 	for _, nightLight := range []bool{true, false} {
@@ -88,7 +61,7 @@ func TestWeatherShowLiftsTheNight(t *testing.T) {
 		d.touchedAt = time.Now().Add(-time.Hour)
 		d.on, d.nightDark, d.ceiling = false, true, 100
 
-		if err := runAction(t, d, "radar_show"); err != nil {
+		if err := askWeather(d, true); err != nil {
 			t.Fatalf("night light %v: radar_show: %v", nightLight, err)
 		}
 		d.mu.Lock()
@@ -116,7 +89,7 @@ func TestWeatherShowLiftsTheNight(t *testing.T) {
 	}
 }
 
-// By day, and on a screen somebody brought up at night, weather_show changes nothing about the light.
+// By day, and on a screen somebody brought up at night, asking for the forecast changes nothing about the light.
 func TestWeatherShowLeavesALitScreen(t *testing.T) {
 	d := nightTestDisplay(t)
 	h := time.Now().Hour()
@@ -124,7 +97,7 @@ func TestWeatherShowLeavesALitScreen(t *testing.T) {
 		t.Fatal(err)
 	}
 	d.on = true
-	if err := runAction(t, d, "weather_show"); err != nil {
+	if err := askWeather(d, false); err != nil {
 		t.Fatal(err)
 	}
 	if d.askedNight {
@@ -132,8 +105,8 @@ func TestWeatherShowLeavesALitScreen(t *testing.T) {
 	}
 }
 
-// A screen somebody turned off at night is not lit by weather_show: with a night light set, it would
-// stay lit at that level all night. The action still works, the page waiting under the dark screen.
+// A screen somebody turned off at night is not lit by asking for the forecast: with a night light set, it would
+// stay lit at that level all night. It still opens, the page waiting under the dark screen.
 func TestWeatherShowLeavesAScreenTurnedOff(t *testing.T) {
 	for _, nightLight := range []bool{true, false} {
 		d := nightTestDisplay(t)
@@ -148,7 +121,7 @@ func TestWeatherShowLeavesAScreenTurnedOff(t *testing.T) {
 		d.touchedAt = time.Now().Add(-time.Hour)
 		d.on, d.nightDark, d.ceiling = false, false, 100
 
-		if err := runAction(t, d, "weather_show"); err != nil {
+		if err := askWeather(d, false); err != nil {
 			t.Fatalf("night light %v: weather_show: %v", nightLight, err)
 		}
 		d.mu.Lock()

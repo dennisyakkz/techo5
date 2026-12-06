@@ -9,6 +9,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/HuskerMinion/techo5/echod/internal/config"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/home"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/hass"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/locale"
@@ -80,7 +81,9 @@ func (r *roundRenderer) weatherFace(s roundScene) (bolt image.Rectangle) {
 	if cond == "" && big == "" {
 		r.weatherIcon("cloudy", center, 170, 44)
 		r.centered(r.title, clip(r.title, r, tr("weather_no_weather_yet"), chord(262)-56), 272, colText)
-		r.paragraph(r.small, tr("weather_no_reading_from_home_assistant"), 310, colDim, 2)
+		if !config.Get().Home.Place.Set() {
+			r.paragraph(r.small, tr("weather_set_the_place"), 310, colDim, 2)
+		}
 		return image.Rectangle{}
 	}
 
@@ -115,7 +118,6 @@ func (r *roundRenderer) weatherFace(s roundScene) (bolt image.Rectangle) {
 		next = next[1:]
 	}
 	if len(next) == 0 {
-		r.paragraph(r.small, tr("weather_forecast_needs_a_home_assistant_token"), 330, colDim, 2)
 		return
 	}
 	r.line(110, 290, 370, 290, 1.5, colTrack)

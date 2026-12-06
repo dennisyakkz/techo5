@@ -99,22 +99,8 @@ func (d *Display) dashKey(k string) {
 		return
 	}
 	d.dashKeyboardTouched()
-	switch k {
-	case "":
-	case "shift":
-		n.shifted = !n.shifted
-	case "symbols":
-		n.symbols = !n.symbols
-	case "backspace":
-		// Only what shows here is taken away: a password starts empty here though not on the page.
-		if _, size := utf8.DecodeLastRuneInString(n.text); size > 0 {
-			n.text = n.text[:len(n.text)-size]
-			key = "Backspace"
-		}
-	case "cancel":
-		n.up = false
-		key = "done"
-	case "enter":
+	if k == "enter" {
+		// A text area's own Enter: a new line there, the end of the typing anywhere else.
 		if n.kind == "textarea" {
 			if utf8.RuneCountInString(n.text) < dashKeyboardMax {
 				n.text += "\n"
@@ -124,23 +110,23 @@ func (d *Display) dashKey(k string) {
 			n.up = false
 			key = "Enter"
 		}
+		k = ""
+	}
+	// Only what shows here is taken away: a password starts empty here though not on the page.
+	end, t, erased := typeKey(k, &n.text, &n.shifted, &n.symbols, dashKeyboardMax)
+	typed = t
+	if erased {
+		key = "Backspace"
+	}
+	switch end {
+	case "cancel":
+		n.up = false
+		key = "done"
 	case "join":
 		n.up = false
 		key = "Enter"
 		if n.kind == "textarea" {
 			key = "done" // Enter there is a new line, not the end of the typing
-		}
-	default:
-		if k == "space" {
-			k = " "
-		}
-		if n.shifted && !n.symbols {
-			k = strings.ToUpper(k)
-			n.shifted = false
-		}
-		if utf8.RuneCountInString(n.text) < dashKeyboardMax {
-			n.text += k
-			typed = k
 		}
 	}
 	doneAfterEnter := !n.up && key == "Enter"

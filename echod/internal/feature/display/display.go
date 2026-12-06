@@ -29,7 +29,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	esphome "github.com/ygelfand/go-esphome-device"
 
@@ -370,7 +369,11 @@ type Display struct {
 	// wifi is the Wi-Fi pages' state; wifiOpen shows them. wifiAt is when the status was last read.
 	wifi     wifiState
 	wifiOpen bool
-	wifiAt   time.Time
+
+	// prompt is the keyboard AskText put up, over everything else until it is answered
+	// (keyboard_entry.go).
+	prompt textPrompt
+	wifiAt time.Time
 
 	// firstRun is what the first-run steps keep between frames (firstrun.go).
 	firstRun firstRunState
@@ -1646,6 +1649,13 @@ func (d *Display) gesture(g touch.Gesture) {
 		return
 	}
 
+	// The keyboard something asked for takes every tap while it is up (keyboard_entry.go).
+	if d.promptUp() {
+		d.promptGesture(g)
+		d.wake()
+		return
+	}
+
 	// The Wi-Fi pages take every tap while they are up.
 	d.mu.Lock()
 	wifiOpen := d.wifiOpen
@@ -2515,20 +2525,11 @@ func (d *Display) wifiKey(k string) {
 	if d.wifi.busy != "" || d.wifi.pick == nil {
 		return
 	}
-	switch k {
-	case "":
-	case "shift":
-		d.wifi.shift = !d.wifi.shift
-	case "symbols":
-		d.wifi.symbols = !d.wifi.symbols
-	case "space":
+	if k != "" && k != "shift" && k != "symbols" {
 		d.wifi.err = ""
-		d.wifi.text += " "
-	case "backspace":
-		d.wifi.err = ""
-		if _, size := utf8.DecodeLastRuneInString(d.wifi.text); size > 0 {
-			d.wifi.text = d.wifi.text[:len(d.wifi.text)-size]
-		}
+	}
+	end, _, _ := typeKey(k, &d.wifi.text, &d.wifi.shift, &d.wifi.symbols, 0)
+	switch end {
 	case "cancel":
 		d.wifi.pick, d.wifi.text, d.wifi.err, d.wifi.login = nil, "", "", wifi.Login{}
 	case "join":
@@ -2562,13 +2563,6 @@ func (d *Display) wifiKey(k string) {
 		d.mu.Unlock()
 		d.wifiJoin(n, text)
 		d.mu.Lock()
-	default:
-		d.wifi.err = ""
-		if d.wifi.shift && !d.wifi.symbols {
-			k = strings.ToUpper(k)
-			d.wifi.shift = false
-		}
-		d.wifi.text += k
 	}
 }
 
@@ -3188,7 +3182,7 @@ func (d *Display) frame() (next time.Duration) {
 	// lock stays open behind it. So is the camera test.
 	// The apps list over the clock is behind the lock too (openTabletApps): it closing locks again.
 	relockOnClose(s.showSheet || (d.wifiOpen && d.wifi.addr != nil) || d.camtest != nil || d.appsPop)
-	s.showWifi, s.wifi = d.wifiOpen, d.wifi
+	s.showWifi, s.wifi, s.prompt = d.wifiOpen, d.wifi, d.prompt
 	if d.wifi.addr != nil {
 		// The page's form as it is now: the taps and the change running in the background write it
 		// under the lock, and the frame is drawn without it.

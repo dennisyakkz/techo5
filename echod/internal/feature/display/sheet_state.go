@@ -14,6 +14,7 @@ import (
 	"github.com/HuskerMinion/techo5/echod/internal/feature/media"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/security"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/timer"
+	"github.com/HuskerMinion/techo5/echod/internal/lib/openmeteo"
 )
 
 // sheetVolumeSteps is how many steps the Volume row counts.
@@ -49,6 +50,20 @@ type sheetCtl struct {
 	draft        *alarmDraft
 	forgetInAddr string
 	forgetInArm  time.Time
+
+	// app is the app whose settings page is open in the Apps category, empty for the list of them
+	// (sheet_apps.go); placeLook the weather app's place being looked up.
+	app       string
+	placeLook placeLookup
+}
+
+// placeLookup is a place typed on the weather app's page being looked up: busy while it is, then the
+// places found, or the problem.
+type placeLookup struct {
+	busy    bool
+	query   string
+	problem string
+	found   []openmeteo.Place
 }
 
 // settings is what the settings screen shows, gathered by the display each frame.
@@ -86,6 +101,8 @@ type settings struct {
 	forgetInAddr string
 	forgetInArm  time.Time
 	now          time.Time
+	app          string      // the app whose settings page is open, empty for the list (sheet_apps.go)
+	placeLook    placeLookup // the weather app's place being looked up
 }
 
 // sheetView is everything a settings card is made from: the gathered settings and the features'

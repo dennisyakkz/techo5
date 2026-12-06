@@ -176,7 +176,7 @@ func (r *renderer) weatherPage(s scene) {
 		}
 	} else if len(days) == 0 {
 		// Wrapped to the room right of today: in one line it ran off the panel's edge.
-		msg := tr("ui_weather_no_forecast")
+		msg := tr("weather_no_forecast_set_place")
 		x := r.w/2 - r.s(20)
 		for i, line := range r.wrap(r.tiny, msg, r.w-r.margin-x) {
 			r.text(r.tiny, line, x, at.boxTop+r.s(112)+i*r.s(32), dim)

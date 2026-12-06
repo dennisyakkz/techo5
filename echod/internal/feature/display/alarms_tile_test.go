@@ -47,7 +47,7 @@ func TestTheWeatherTilesOpenTheWeather(t *testing.T) {
 	}
 }
 
-// On a device set to no weather the cards do nothing, as weather_show refuses there.
+// On a device set to no weather the cards do nothing: its forecast page would be empty.
 func TestTheWeatherTilesWithNoWeather(t *testing.T) {
 	d := nightTestDisplay(t)
 	if err := config.Set().Home().Weather(config.WeatherOff); err != nil {

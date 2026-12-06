@@ -4,10 +4,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/HuskerMinion/techo5/echod/internal/config"
 )
 
 // fakeNWS answers the four things alerts.go asks: home's state, the alerts at a point, the alerts in
@@ -186,8 +189,9 @@ func TestNoForecastPointIsRemembered(t *testing.T) {
 	}
 }
 
-// The boxes: Alaska without the Yukon, and Home Assistant's country over any box.
+// The boxes: Alaska without the Yukon, and the place's country over any box.
 func TestWhereTheNWSIssuesAlerts(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
 	for _, tc := range []struct {
 		name     string
 		lat, lon float64
@@ -199,14 +203,11 @@ func TestWhereTheNWSIssuesAlerts(t *testing.T) {
 		{"Omaha", 41.26, -95.94, "US", true}, {"Toronto, set to Canada", 43.65, -79.38, "CA", false},
 		{"Tijuana, set to Mexico", 32.5, -117.0, "MX", false}, {"San Juan", 18.4, -66.1, "PR", true},
 	} {
-		country.Lock()
-		country.code, country.asked = tc.country, time.Now()
-		country.Unlock()
+		if err := config.Set().Home().Place(config.Place{Lat: tc.lat, Lon: tc.lon, Country: tc.country}); err != nil {
+			t.Fatal(err)
+		}
 		if got := inUS(tc.lat, tc.lon); got != tc.want {
 			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
 		}
 	}
-	country.Lock()
-	country.code, country.asked = "", time.Time{}
-	country.Unlock()
 }

@@ -102,23 +102,20 @@ func TestTheSourceFollowsTheSettingAndHome(t *testing.T) {
 		{config.RadarRainViewer, "", omaha, "RainViewer", false},
 		// The NWS chosen where it has no picture: RainViewer, and the page says why.
 		{config.RadarNWS, "", london, "RainViewer", true},
-		// Home Assistant's country tells Toronto from Buffalo.
+		// The place's country tells Toronto from Buffalo.
 		{"", "CA", toronto, "RainViewer", false}, {"", "US", omaha, "NWS", false},
 	} {
 		if err := config.Set().Home().RadarSource(tc.setting); err != nil {
 			t.Fatal(err)
 		}
-		country.Lock()
-		country.code, country.asked = tc.country, time.Now()
-		country.Unlock()
+		if err := config.Set().Home().Place(config.Place{Lat: tc.at[0], Lon: tc.at[1], Country: tc.country}); err != nil {
+			t.Fatal(err)
+		}
 		src, note := radarSourceFor(tc.at[0], tc.at[1])
 		if src.name != tc.want || (note != "") != tc.noted {
 			t.Errorf("setting %q, country %q at %v: %s (note %q), want %s", tc.setting, tc.country, tc.at, src.name, note, tc.want)
 		}
 	}
-	country.Lock()
-	country.code, country.asked = "", time.Time{}
-	country.Unlock()
 	for lat, lon := range map[float64]float64{61.2: -149.9, 21.3: -157.9, 18.4: -66.1} { // Anchorage, Honolulu, San Juan
 		if inLower48(lat, lon) {
 			t.Errorf("%v, %v counted as the lower 48, which the NWS composite covers alone", lat, lon)

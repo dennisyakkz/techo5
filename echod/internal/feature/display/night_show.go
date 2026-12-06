@@ -70,25 +70,7 @@ func (d *Display) Actions() []*esphome.Action {
 			d.askedAtNight(time.Now())
 			return nil, nil
 		},
-	}, {
-		Name: "weather_show",
-		Run:  func(esphome.Call) (any, error) { return nil, d.weatherShown(false) },
-	}, {
-		Name: "radar_show",
-		Run:  func(esphome.Call) (any, error) { return nil, d.weatherShown(true) },
 	}}
-}
-
-// weatherShown is the weather_show and radar_show actions: the forecast or the rain map, as a tap on
-// the weather and the page's Radar button do. Not on a device set to no weather: its forecast page
-// would be empty, and somebody who turned the weather off did not ask for the rain map either.
-func (d *Display) weatherShown(radar bool) error {
-	if config.Get().Home.WeatherEntity() == "" {
-		return errors.New("weather: this device shows no weather; choose a source with home_weather")
-	}
-	d.ShowWeather(radar)
-	d.askedAtNight(time.Now())
-	return nil
 }
 
 // askedAtNight shows a page Home Assistant asked for over the night, as a video asked for is shown:

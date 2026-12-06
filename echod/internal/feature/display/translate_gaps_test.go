@@ -20,10 +20,10 @@ func TestScreenTextOutsideTheCatalogFollowsTheLanguage(t *testing.T) {
 	for _, c := range []struct {
 		lang, weekdays, pin, forecast, initial, blurb string
 	}{
-		{"en", "weekdays", "Enter the PIN", "Home Assistant forecast", "S", "Rings at "},
-		{"ja", "平日", "PINを入力", "Home Assistantの予報", "日", "に鳴ります（毎日）"},
-		{"de", "werktags", "PIN eingeben", "Home Assistant-Vorhersage", "S", "Klingelt um "},
-		{"es", "días laborables", "Introduce el PIN", "Previsión de Home Assistant", "D", "Suena a las "},
+		{"en", "weekdays", "Enter the PIN", "This device (Open-Meteo)", "S", "Rings at "},
+		{"ja", "平日", "PINを入力", "このデバイス（Open-Meteo）", "日", "に鳴ります（毎日）"},
+		{"de", "werktags", "PIN eingeben", "Dieses Gerät (Open-Meteo)", "S", "Klingelt um "},
+		{"es", "días laborables", "Introduce el PIN", "Este dispositivo (Open-Meteo)", "D", "Suena a las "},
 	} {
 		if err := config.Set().Screen().Language(c.lang); err != nil {
 			t.Fatal(err)
@@ -38,7 +38,7 @@ func TestScreenTextOutsideTheCatalogFollowsTheLanguage(t *testing.T) {
 		if got := pinNow(time.Now()).title; got != c.pin {
 			t.Errorf("%s: PIN title %q, want %q", c.lang, got, c.pin)
 		}
-		if got := optionLabel("Home Assistant forecast"); got != c.forecast {
+		if got := optionLabel("This device (Open-Meteo)"); got != c.forecast {
 			t.Errorf("%s: weather source %q, want %q", c.lang, got, c.forecast)
 		}
 		if got := weekdayInitials(); len(got) != 7 || got[0] != c.initial {

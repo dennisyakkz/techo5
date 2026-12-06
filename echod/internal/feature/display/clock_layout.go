@@ -225,11 +225,11 @@ func setDateColor(s *esphome.Select, i int) {
 	}
 }
 
-// clockLayoutRows are the five settings on the screen, under Display.
+// clockLayoutRows are the four settings on the screen, under Display; the weather's corner is on the
+// weather's page under Apps (sheet_apps.go).
 func clockLayoutRows() []settingRow {
 	return []settingRow{
 		{id: "clockpos", label: tr("ui_clock_position"), sub: tr("ui_not_for_dashboard_agenda_or_world"), kind: ctlChoice, value: clockPositions[clockPositionIndex()].label},
-		{id: "weatherpos", label: tr("ui_weather_position"), sub: tr("ui_the_weather_s_corner_over_the_clock"), kind: ctlChoice, value: weatherPositions[weatherPositionIndex()].label},
 		{id: "datecolor", label: tr("ui_date_color"), sub: tr("ui_the_date_and_am_pm"), kind: ctlChoice, value: dateColors[dateColorIndex()].label},
 		{id: "glancesize", label: tr("ui_glance_chip_size"), sub: tr("ui_the_text_under_the_clock"), kind: ctlChoice, value: glanceSizes[glanceSizeIndex()].label},
 		{id: "glancemusic", label: tr("ui_chips_while_music_plays"), sub: tr("ui_chips_while_music_plays_sub"), kind: ctlChoice, value: glanceMusic[glanceMusicIndex()].label},

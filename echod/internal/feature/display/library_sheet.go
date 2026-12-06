@@ -14,7 +14,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-	"unicode/utf8"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/dashboard"
@@ -1636,18 +1635,7 @@ func (d *Display) libraryKey(k string) {
 		if !n.typing {
 			return
 		}
-		switch k {
-		case "":
-		case "shift":
-			n.shifted = !n.shifted
-		case "symbols":
-			n.symbols = !n.symbols
-		case "space":
-			n.text += " "
-		case "backspace":
-			if _, size := utf8.DecodeLastRuneInString(n.text); size > 0 {
-				n.text = n.text[:len(n.text)-size]
-			}
+		switch end, _, _ := typeKey(k, &n.text, &n.shifted, &n.symbols, 60); end {
 		case "cancel":
 			n.typing = false
 		case "join":
@@ -1660,14 +1648,6 @@ func (d *Display) libraryKey(k string) {
 			p.query = q
 			n.roots[libSearch], n.tab, n.stack = p, libSearch, nil
 			search = p.id
-		default:
-			if n.shifted && !n.symbols {
-				k = strings.ToUpper(k)
-				n.shifted = false
-			}
-			if utf8.RuneCountInString(n.text) < 60 {
-				n.text += k
-			}
 		}
 	})
 	if search != 0 {
@@ -1692,7 +1672,7 @@ func (d *Display) tileAction(t *dashTile) {
 		return
 	}
 	if a.View == dashboard.WeatherPath || a.View == dashboard.RadarPath {
-		if config.Get().Home.WeatherEntity() != "" {
+		if config.Get().Home.WeatherOn() {
 			slog.Info("dashboard weather tile", "radar", a.View == dashboard.RadarPath)
 			d.ShowWeather(a.View == dashboard.RadarPath)
 			d.askedAtNight(time.Now())

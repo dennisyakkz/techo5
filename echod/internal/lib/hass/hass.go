@@ -1,6 +1,6 @@
-// Package hass is Home Assistant's REST API, for what the ESPHome link cannot carry: a forecast
-// (a service that answers), pictures, cameras. It needs a long-lived token, handed to the device
-// once through an action and kept on userdata.
+// Package hass is Home Assistant's REST API, for what the ESPHome link cannot carry: pictures,
+// cameras, and a dashboard's cards. It needs a long-lived token, handed to the device once through an
+// action and kept on userdata.
 package hass
 
 import (
@@ -403,7 +403,7 @@ type Day struct {
 }
 
 // forecastEntry is one entry of a forecast as Home Assistant sends it, from weather.get_forecasts or
-// weather/subscribe_forecast.
+// weather/subscribe_forecast, for a dashboard's forecast card (live_forecast.go).
 type forecastEntry struct {
 	Datetime      string   `json:"datetime"`
 	Condition     string   `json:"condition"`
@@ -411,37 +411,6 @@ type forecastEntry struct {
 	Templow       *float64 `json:"templow"`
 	Precipitation *float64 `json:"precipitation_probability"`
 	IsDaytime     *bool    `json:"is_daytime"`
-}
-
-// Forecast is the daily forecast for a weather entity, as many days as it gives.
-func (c *Client) Forecast(entity string) ([]Day, error) {
-	return c.forecastOf(entity, "daily")
-}
-
-// HourlyForecast is the hourly forecast for a weather entity, used for rolling 24-hour High/Low ranges.
-func (c *Client) HourlyForecast(entity string) ([]Day, error) {
-	return c.forecastOf(entity, "hourly")
-}
-
-func (c *Client) forecastOf(entity, kind string) ([]Day, error) {
-	out, err := c.do("POST", "/api/services/weather/get_forecasts?return_response",
-		map[string]any{"entity_id": entity, "type": kind})
-	if err != nil {
-		return nil, err
-	}
-	var resp struct {
-		ServiceResponse map[string]struct {
-			Forecast []forecastEntry `json:"forecast"`
-		} `json:"service_response"`
-	}
-	if err := json.Unmarshal(out, &resp); err != nil {
-		return nil, err
-	}
-	fc, ok := resp.ServiceResponse[entity]
-	if !ok {
-		return nil, fmt.Errorf("hass: no forecast for %s", entity)
-	}
-	return forecastDays(fc.Forecast, forecastStep(kind)), nil
 }
 
 // forecastDays is a forecast's entries as Days. step is how far apart entries are meant to be, for

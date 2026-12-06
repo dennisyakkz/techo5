@@ -234,8 +234,8 @@ func OptionLabel(lang, english string) string {
 		return Text(lang, "option_stable")
 	case "Dev":
 		return Text(lang, "option_dev")
-	case "Home Assistant forecast":
-		return Text(lang, "weather_ha_forecast")
+	case "This device (Open-Meteo)":
+		return Text(lang, "weather_this_device")
 	}
 
 	var minutes int

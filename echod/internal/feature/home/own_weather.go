@@ -5,16 +5,17 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/hass"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/openmeteo"
 )
 
-// The device's own weather, for a device with no Home Assistant: Open-Meteo at the place kept on the
-// device (config.Home.Place). Home Assistant's weather entity wins whenever it has something to say, so
-// a device that has one never sees this.
+// The device's weather: Open-Meteo at the place kept on the device (config.Home.Place), the only source
+// there is (weather.go).
 
 // ownDays is how many days the forecast covers: the page shows five.
 const ownDays = 6
@@ -41,7 +42,7 @@ func (f *Feature) refreshOwnWeather() {
 	}
 	hours := make([]hass.Day, len(now.Hours))
 	for i, h := range now.Hours {
-		hours[i] = hass.Day{When: h.When, High: h.Temp, HasHigh: true}
+		hours[i] = hass.Day{When: h.When, Condition: h.Condition, High: h.Temp, HasHigh: true, Rain: -1}
 	}
 	f.mu.Lock()
 	f.own, f.ownAt = now, time.Now()
@@ -57,5 +58,45 @@ func (f *Feature) ownWeather() Weather {
 		return Weather{}
 	}
 	// Adding zero turns the -0 that rounding -0.4 gives into 0, which is what a thermometer says.
-	return Weather{Condition: f.own.Condition, Temp: fmt.Sprintf("%.0f°", math.Round(f.own.Temp)+0)}
+	w := Weather{Condition: f.own.Condition, Temp: fmt.Sprintf("%.0f°", math.Round(f.own.Temp)+0)}
+	if f.own.Humidity >= 0 {
+		w.Humidity = fmt.Sprintf("%.0f%%", math.Round(f.own.Humidity))
+	}
+	return w
+}
+
+// FindPlace looks a place up by what somebody typed: a town, with its region or country if need be,
+// or a postcode. A bare five-digit number is a U.S. ZIP code: without saying so, the lookup finds the
+// same number in other countries first.
+func FindPlace(ctx context.Context, where string) ([]openmeteo.Place, error) {
+	where = strings.TrimSpace(where)
+	country := ""
+	if len(where) == 5 && strings.IndexFunc(where, func(r rune) bool { return !unicode.IsDigit(r) }) < 0 {
+		country = "US"
+	}
+	return openmeteo.Find(ctx, where, country)
+}
+
+// SetPlace keeps p as where the device is, and has its weather, the rain map, the alerts and the sun's
+// times follow it now.
+func (f *Feature) SetPlace(p openmeteo.Place) error {
+	if err := config.Set().Home().Place(config.Place{Name: p.Name, Lat: p.Lat, Lon: p.Lon, Country: p.Country}); err != nil {
+		return err
+	}
+	slog.Info("home: the device's place was set", "place", p.Name, "country", p.Country)
+	f.mu.Lock()
+	f.forecast, f.hourly = nil, nil
+	f.mu.Unlock()
+	f.Poke()
+	return nil
+}
+
+// SetUnits keeps how temperatures are shown (config.UnitsC, UnitsF, or empty for the country's), and
+// has the weather fetched again in them.
+func (f *Feature) SetUnits(u string) error {
+	if err := config.Set().Home().Units(u); err != nil {
+		return err
+	}
+	f.Poke()
+	return nil
 }

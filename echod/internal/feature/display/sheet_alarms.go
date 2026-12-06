@@ -298,6 +298,8 @@ func (d *Display) actionTap(id string) {
 	switch id {
 	case "back":
 		d.sheetBack()
+	case "appsback":
+		d.appsBack()
 	case "colorsdone":
 		d.mu.Lock()
 		d.colors, d.cardScroll = false, 0

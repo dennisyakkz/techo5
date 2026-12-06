@@ -1,37 +1,27 @@
 package home
 
 import (
+	"path/filepath"
 	"slices"
 	"testing"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
 )
 
-func TestWeatherOptions(t *testing.T) {
-	h := config.Home{Weather: "weather.station", WeatherSources: []string{"weather.forecast_home", "weather.other", "weather.station"}}
-	want := []string{weatherNone, config.DefaultWeather, "weather.station", "weather.other"}
-	if got := weatherOptions(h); !slices.Equal(got, want) {
-		t.Errorf("options = %v, want %v", got, want)
+// The screen offers none and the device's own, and a choice is kept.
+func TestWeatherChoices(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
+	f := &Feature{poke: make(chan struct{}, 1)}
+	names, cur := f.WeatherChoices()
+	if !slices.Equal(names, []string{weatherNone, weatherOwn}) || cur != 1 {
+		t.Fatalf("a new device offers %v with %d chosen", names, cur)
 	}
-	if got := weatherOptions(config.Home{}); !slices.Equal(got, []string{weatherNone, config.DefaultWeather}) {
-		t.Errorf("a new device offers %v", got)
+	f.ChooseWeather(false)
+	if _, cur := f.WeatherChoices(); cur != 0 || config.Get().Home.WeatherOn() || f.WeatherSource() != weatherNone {
+		t.Errorf("turned off: chosen %d, on %v, says %q", cur, config.Get().Home.WeatherOn(), f.WeatherSource())
 	}
-	if chosenOption(config.Home{Weather: config.WeatherOff}) != weatherNone || optionEntity(weatherNone) != "" {
-		t.Error("none does not round-trip")
-	}
-	if chosenOption(config.Home{}) != config.DefaultWeather {
-		t.Error("a new device does not show Home Assistant's forecast")
-	}
-	// A Home Assistant without its own forecast: not offered, and the first listed shows instead.
-	none := config.Home{WeatherSources: []string{"weather.a", "weather.b"}}
-	if got := weatherOptions(none); !slices.Equal(got, []string{weatherNone, "weather.a", "weather.b"}) {
-		t.Errorf("without its own forecast: options = %v", got)
-	}
-	if chosenOption(none) != "weather.a" {
-		t.Errorf("without its own forecast: shows %q", chosenOption(none))
-	}
-	// An entity chosen by the action is offered even before Home Assistant lists it.
-	if got := weatherOptions(config.Home{Weather: "weather.a"}); !slices.Contains(got, "weather.a") {
-		t.Errorf("the chosen entity is not offered: %v", got)
+	f.NextWeather()
+	if !config.Get().Home.WeatherOn() || f.WeatherSource() != weatherOwn {
+		t.Errorf("turned on again: on %v, says %q", config.Get().Home.WeatherOn(), f.WeatherSource())
 	}
 }

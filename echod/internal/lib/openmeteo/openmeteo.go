@@ -31,14 +31,16 @@ type Place struct {
 
 // Hour is one hour of temperature from the hourly forecast.
 type Hour struct {
-	When time.Time
-	Temp float64
+	When      time.Time
+	Temp      float64
+	Condition string // as Now's; empty when the hour came without a code
 }
 
 // Now is the weather at this moment, with optional hourly temperatures for rolling 24-hour ranges.
 type Now struct {
 	Condition string // Home Assistant's condition names: sunny, clear-night, partlycloudy, ...
 	Temp      float64
+	Humidity  float64 // relative, percent; -1 when not given
 	Hours     []Hour
 }
 
@@ -118,8 +120,8 @@ func Forecast(ctx context.Context, lat, lon float64, fahrenheit bool, days int) 
 	q := url.Values{
 		"latitude":         {strconv.FormatFloat(lat, 'f', 4, 64)},
 		"longitude":        {strconv.FormatFloat(lon, 'f', 4, 64)},
-		"current":          {"temperature_2m,weather_code,is_day"},
-		"hourly":           {"temperature_2m"},
+		"current":          {"temperature_2m,relative_humidity_2m,weather_code,is_day"},
+		"hourly":           {"temperature_2m,weather_code,is_day"},
 		"daily":            {"weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max"},
 		"temperature_unit": {unit},
 		"timezone":         {"auto"},
@@ -127,13 +129,16 @@ func Forecast(ctx context.Context, lat, lon float64, fahrenheit bool, days int) 
 	}
 	var out struct {
 		Current struct {
-			Temp  float64 `json:"temperature_2m"`
-			Code  int     `json:"weather_code"`
-			IsDay int     `json:"is_day"`
+			Temp     float64  `json:"temperature_2m"`
+			Humidity *float64 `json:"relative_humidity_2m"`
+			Code     int      `json:"weather_code"`
+			IsDay    int      `json:"is_day"`
 		} `json:"current"`
 		Hourly struct {
-			Time []string   `json:"time"`
-			Temp []*float64 `json:"temperature_2m"`
+			Time  []string   `json:"time"`
+			Temp  []*float64 `json:"temperature_2m"`
+			Code  []*int     `json:"weather_code"`
+			IsDay []*int     `json:"is_day"`
 		} `json:"hourly"`
 		Daily struct {
 			Time []string   `json:"time"`
@@ -158,9 +163,17 @@ func Forecast(ctx context.Context, lat, lon float64, fahrenheit bool, days int) 
 		if err != nil {
 			continue
 		}
-		hours = append(hours, Hour{When: when, Temp: *out.Hourly.Temp[i]})
+		h := Hour{When: when, Temp: *out.Hourly.Temp[i]}
+		if i < len(out.Hourly.Code) && out.Hourly.Code[i] != nil {
+			day := i >= len(out.Hourly.IsDay) || out.Hourly.IsDay[i] == nil || *out.Hourly.IsDay[i] == 1
+			h.Condition = Condition(*out.Hourly.Code[i], day)
+		}
+		hours = append(hours, h)
 	}
-	now := Now{Condition: Condition(out.Current.Code, out.Current.IsDay == 1), Temp: out.Current.Temp, Hours: hours}
+	now := Now{Condition: Condition(out.Current.Code, out.Current.IsDay == 1), Temp: out.Current.Temp, Humidity: -1, Hours: hours}
+	if out.Current.Humidity != nil {
+		now.Humidity = *out.Current.Humidity
+	}
 	d := out.Daily
 	var ds []Day
 	for i, t := range d.Time {

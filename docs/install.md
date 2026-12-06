@@ -303,13 +303,12 @@ Then:
   network (setup page, Network, Time server), or takes Home Assistant's time when it connects.
 - **Wake word**: the default is "Alexa". Change it on the device (swipe down from the top, Sound,
   Wake word) or in Home Assistant; the other follows.
-- **Home Assistant access** (optional, for the forecast page, local radio stations and the radio's
-  star, the list of weather sources, and cameras): on the device's setup page, **Network** tab, choose
+- **Home Assistant access** (optional, for local radio stations and the radio's star, and cameras): on the device's setup page, **Network** tab, choose
   **Connect to Home Assistant** and sign in. Or create a long-lived access token on your Home Assistant
   profile page and run the `esphome.<device>_home_assistant` action with `url` (like
   `http://192.168.1.20:8123`) and `token`.
-- **Weather**: Home Assistant's own forecast by default. To show another weather entity, use the
-  settings screen (General, Weather), the "Weather source" select, or `esphome.<device>_home_weather`.
+- **Weather**: the device's own, from Open-Meteo, with no Home Assistant. Set its place on the
+  settings screen (Apps, the weather's gear, Location) or the setup page ("Where this device is").
 - **Radio**: three ways to get stations onto the device, none of which needs the others. See
   [Radio](#radio) below.
 - **Security**: SSH, and the camera and screen pages on port 8181, have switches on the settings

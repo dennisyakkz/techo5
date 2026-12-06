@@ -22,7 +22,7 @@ func (r *renderer) settingsPage(sel category, v cardView, pick *pickerView, pick
 	r.press.on = false
 	r.settingsBase(sel, v.title, v.blurb)
 	r.press.on = press.on && pick == nil
-	for c := category(0); c < categories; c++ {
+	for c := category(0); c < railCategories; c++ {
 		top := r.navTop() + int(c)*(r.navH()+r.navGap())
 		r.addZone(zone{r: image.Rect(0, top-r.navGap()/2, r.railW(), top+r.navH()+r.navGap()/2), kind: zoneCat, cat: c})
 	}
@@ -90,7 +90,7 @@ func (r *renderer) settingsBase(sel category, title, blurb string) {
 	r.settingsShell()
 
 	// The rail: each category a label with its icon, the chosen one raised in the accent.
-	for c := category(0); c < categories; c++ {
+	for c := category(0); c < railCategories; c++ {
 		top := r.navTop() + int(c)*(r.navH()+r.navGap())
 		pill := image.Rect(r.s(12), top, r.railW()-r.s(10), top+r.navH())
 		fg, face := lerp(dim, cream, 0.3), fc.nav

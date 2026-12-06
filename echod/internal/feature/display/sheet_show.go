@@ -31,6 +31,13 @@ const (
 
 	// hasDimmest is the Dimmest row under Auto-brightness (display.go).
 	hasDimmest = true
+
+	// hasApps is the Apps category, where the apps that run on the device on their own are turned on
+	// and off and set (sheet_apps.go). Their settings are there rather than in the other categories.
+	hasApps = true
+
+	// railCategories is how many categories the rail shows: all of them, Apps too.
+	railCategories = categories
 )
 
 // atNightChoices are what the night does to a Show's screen: puts it out, leaves a night light, or
@@ -82,6 +89,9 @@ func themeRowLabel() string {
 
 // deviceCard is a card of the Show's own in place of the category's: the custom colors editor.
 func deviceCard(sv sheetView) (cardView, bool) {
+	if sv.st.cat == catApps {
+		return appsCard(sv), true
+	}
 	if sv.st.cat == catDisplay && sv.st.colors {
 		return colorsCard(), true
 	}
@@ -106,6 +116,9 @@ func adaptRows(rows []settingRow, _ sheetView) []settingRow { return rows }
 
 // devicePicker is a list of the Show's own: themes, and the drawer's station lists.
 func devicePicker(id string, sv sheetView) (pickerView, bool) {
+	if p, ok := appsPicker(id, sv); ok {
+		return p, true
+	}
 	switch id {
 	case "theme":
 		p := pickerView{title: themeRowLabel(), cur: -1}
@@ -141,7 +154,7 @@ func devicePicker(id string, sv sheetView) (pickerView, bool) {
 
 // deviceChoose puts a choice from one of the Show's own lists in force.
 func (d *Display) deviceChoose(id string, i int) {
-	if d.lookChoose(id, i) || id != "theme" {
+	if d.appsChoose(id, i) || d.lookChoose(id, i) || id != "theme" {
 		return
 	}
 	switch {
@@ -156,6 +169,9 @@ func (d *Display) deviceChoose(id string, i int) {
 
 // deviceRowTap is a tap on one of the Show's own rows; it reports whether it was one.
 func (d *Display) deviceRowTap(id string, p part, opt int) bool {
+	if d.appRowTap(id, p) || d.weatherAppRowTap(id) {
+		return true
+	}
 	if n, ok := strings.CutPrefix(id, "role:"); ok {
 		if role, err := strconv.Atoi(n); err == nil && role >= 0 && role < roles && p == partDay && opt < swatchCount {
 			setRole(role, swatch(role, opt))
@@ -242,7 +258,7 @@ func (d *Display) sheetIdleLocked(now time.Time) {
 		d.sheetAt = time.Time{}
 		return
 	}
-	busy := pinIsOpen() || d.draft != nil || d.colors || d.dragging || d.wifiOpen || d.camtest != nil
+	busy := pinIsOpen() || d.draft != nil || d.colors || d.dragging || d.wifiOpen || d.prompt.up || d.camtest != nil
 	if d.sheetAt.IsZero() || busy {
 		d.sheetAt = now
 	}
@@ -253,6 +269,6 @@ func (d *Display) sheetIdleLocked(now time.Time) {
 		return
 	}
 	d.sheet, d.sheetAt = false, time.Time{}
-	d.restartArm, d.picker, d.cardScroll, d.pickScroll, d.colors = time.Time{}, "", 0, 0, false
+	d.restartArm, d.picker, d.cardScroll, d.pickScroll, d.colors, d.app = time.Time{}, "", 0, 0, false, ""
 	slog.Info("settings sheet: closed, left alone")
 }

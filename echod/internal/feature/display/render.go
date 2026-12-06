@@ -145,6 +145,9 @@ type scene struct {
 	showWifi bool
 	wifi     wifiState
 
+	// prompt is the keyboard AskText put up, drawn over everything else while it is up.
+	prompt textPrompt
+
 	// camtest is the camera test page while it is up (camtest_page.go), over the settings and
 	// everything under them.
 	camtest *camTestView
@@ -821,6 +824,10 @@ func (r *renderer) draw(s scene) {
 		if s.showVolume {
 			r.volumeBar(s)
 		}
+		return
+	}
+	if s.prompt.up {
+		r.promptPage(s.prompt)
 		return
 	}
 	if s.showWifi {

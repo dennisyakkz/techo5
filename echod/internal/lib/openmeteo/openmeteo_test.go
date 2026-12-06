@@ -29,7 +29,8 @@ func TestForecastReadsTheAnswer(t *testing.T) {
 		if r.URL.Query().Get("temperature_unit") != "fahrenheit" {
 			t.Errorf("asked in %q", r.URL.Query().Get("temperature_unit"))
 		}
-		_, _ = w.Write([]byte(`{"current":{"temperature_2m":44.8,"weather_code":51,"is_day":0},
+		_, _ = w.Write([]byte(`{"current":{"temperature_2m":44.8,"relative_humidity_2m":87,"weather_code":51,"is_day":0},
+		 "hourly":{"time":["2026-09-29T00:00","2026-09-29T01:00"],"temperature_2m":[44,43.5],"weather_code":[0,null],"is_day":[0,0]},
 		 "daily":{"time":["2026-09-29","2026-09-30"],"weather_code":[81,85],"temperature_2m_max":[54.1,40],
 		 "temperature_2m_min":[41,35.7],"precipitation_probability_max":[41,null]}}`))
 	}))
@@ -42,8 +43,11 @@ func TestForecastReadsTheAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if now.Condition != "rainy" || now.Temp != 44.8 {
+	if now.Condition != "rainy" || now.Temp != 44.8 || now.Humidity != 87 {
 		t.Errorf("now = %+v", now)
+	}
+	if len(now.Hours) != 2 || now.Hours[0].Condition != "clear-night" || now.Hours[1].Condition != "" || now.Hours[1].Temp != 43.5 {
+		t.Errorf("hours = %+v", now.Hours)
 	}
 	if len(days) != 2 || days[0].High != 54.1 || days[0].Rain != 41 || days[1].Condition != "snowy" || days[1].Rain != -1 {
 		t.Errorf("days = %+v", days)
