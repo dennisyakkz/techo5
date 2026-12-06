@@ -381,7 +381,7 @@ python3 tools/install-show.py --name "Kitchen" --let-home-assistant-add
    - [phone calls](phone.md) through your own SIP provider;
    - SSH (keys only) through the `ssh_keys` action and the SSH switch;
    - cameras, radio lists and weather from the device's Home Assistant actions (see each README);
-   - [to-do and shopping lists](setup.md#to-do-and-shopping-lists) on a Show, the Skylight or the Panel;
+   - the [agenda and tasks](setup.md#agenda-and-tasks) of the app on the device, on a Show;
    - the [baby monitor](setup.md#the-baby-monitor), on a device with microphones;
    - one settings dashboard for all your devices ([ha-dashboard.md](ha-dashboard.md#a-settings-dashboard-for-all-your-devices));
    - multi-room audio through [Music Assistant](https://www.music-assistant.io/) (each device is a

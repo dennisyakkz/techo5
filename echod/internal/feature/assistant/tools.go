@@ -306,14 +306,14 @@ func deviceTools() []tool {
 				return strings.Join(s, "; "), nil
 			}},
 
-		{llm.Tool{Name: "calendar", Description: "The events on this device's calendars for a day or a few days.",
+		{llm.Tool{Name: "calendar", Description: "The agenda for a day or a few days, from the family planner app on this device.",
 			Parameters: object(map[string]any{
 				"date": str("The first day, as YYYY-MM-DD. Default today."),
 				"days": num("How many days, 1 to 14. Default 1."),
 			})},
 			func(a map[string]any) (string, error) {
-				if len(home.Get().CalendarSources()) == 0 {
-					return "", errors.New("this device shows no calendars")
+				if home.Get().AppName() == "" {
+					return "", errors.New("the planner app shows no agenda on this device")
 				}
 				now := time.Now()
 				first := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)

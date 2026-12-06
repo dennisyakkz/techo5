@@ -1,48 +1,73 @@
 package assistant
 
 import (
+	"errors"
+	"fmt"
 	"strings"
+	"time"
 
 	"github.com/HuskerMinion/techo5/echod/internal/feature/home"
+	"github.com/HuskerMinion/techo5/echod/internal/lib/glance"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/llm"
 )
 
-// To-do and shopping lists by voice, for the direct assistant: "add milk to the shopping list", "what's
-// on my to-do list". With Home Assistant's own Assist as the voice pipeline this already works there
-// (its lists answer natively), so these are offered only to the direct assistant, and only when the
-// device has been given lists (todo_lists).
+// The day's tasks by voice, for the direct assistant: "what's still to do today". They are the app's
+// (feature/app), from the glance file it publishes, so they are read, never changed: a task is ticked
+// off in the app.
 
 func todoTools() []tool {
-	if len(home.Get().TodoLists()) == 0 {
-		return nil
-	}
 	return []tool{
-		{llm.Tool{Name: "add_todo", Description: "Add an item to one of this device's to-do or shopping lists.",
+		{llm.Tool{Name: "tasks", Description: "The tasks for today or another day, from the family planner app on this device, and whether each is done.",
 			Parameters: object(map[string]any{
-				"item": str("What to add, like milk."),
-				"list": str("Which list, as asked for (shopping); empty when none was named."),
-			}, "item")},
-			func(a map[string]any) (string, error) {
-				name, err := home.Get().AddTodoItem(argString(a, "list"), argString(a, "item"))
-				if err != nil {
-					return "", err
-				}
-				return "added to the " + name + " list", nil
-			}},
-
-		{llm.Tool{Name: "read_todo", Description: "Read out what is still to do on one of this device's to-do or shopping lists.",
-			Parameters: object(map[string]any{
-				"list": str("Which list, as asked for (shopping); empty when none was named."),
+				"date": str("The day, as YYYY-MM-DD. Default today."),
 			})},
 			func(a map[string]any) (string, error) {
-				name, items, err := home.Get().ReadTodoList(argString(a, "list"))
-				if err != nil {
-					return "", err
+				day := time.Now()
+				if d := argString(a, "date"); d != "" {
+					t, err := time.ParseInLocation("2006-01-02", d, time.Local)
+					if err != nil {
+						return "", fmt.Errorf("%q is not a date as YYYY-MM-DD", d)
+					}
+					day = t
 				}
-				if len(items) == 0 {
-					return "nothing is left on the " + name + " list", nil
+				tasks, ok := home.Get().Tasks(day)
+				if !ok {
+					return "", errors.New("the planner app has no tasks to show for that day")
 				}
-				return "on the " + name + " list: " + strings.Join(items, "; "), nil
+				return tasksText(tasks), nil
 			}},
 	}
+}
+
+// tasksText is a day's tasks as the assistant reads them: what is still to do, then what is waiting
+// for approval and what is done.
+func tasksText(tasks []glance.Task) string {
+	var open, waiting, done []string
+	for _, t := range tasks {
+		title := glance.Title(t.Title)
+		if t.Person != "" {
+			title += " (" + t.Person + ")"
+		}
+		switch t.State {
+		case glance.StateDone:
+			done = append(done, title)
+		case glance.StateWaiting:
+			waiting = append(waiting, title)
+		default:
+			open = append(open, title)
+		}
+	}
+	if len(tasks) == 0 {
+		return "no tasks"
+	}
+	var s []string
+	for _, part := range []struct {
+		what  string
+		items []string
+	}{{"still to do", open}, {"waiting for approval", waiting}, {"done", done}} {
+		if len(part.items) > 0 {
+			s = append(s, part.what+": "+strings.Join(part.items, "; "))
+		}
+	}
+	return strings.Join(s, ". ")
 }

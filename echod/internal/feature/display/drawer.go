@@ -120,10 +120,6 @@ func (d *Display) drawerRowTap(id string) {
 		d.mu.Unlock()
 		return
 	}
-	if strings.HasPrefix(id, "todo:") {
-		d.todoTap(id)
-		return
-	}
 	if addon, ok := strings.CutPrefix(id, "addon:"); ok {
 		d.addonTileTap(addon)
 		return

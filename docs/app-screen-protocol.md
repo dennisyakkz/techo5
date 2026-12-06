@@ -1,6 +1,6 @@
 # The app screen protocol
 
-**Protocol version 1.**
+**Protocol version 2.** What changed since version 1 is under [Versions](#versions).
 
 The Show can run one app of your own beside the daemon. It is a single program kept on the data
 partition. It draws the screen's Dashboard page and takes the touches and keys on it. The daemon
@@ -45,6 +45,8 @@ system update and a switch of system slots leave it alone.
 | `bin/app.prev` | The version before `bin/app`, kept to go back to. |
 | `bin/app.bad` | A version that did not run and was put by, kept to be looked at. |
 | `data/` | The app's own: its settings, its cache, anything kept between runs. It is the app's working directory and `$HOME`. Nothing else writes there. |
+| `share/` | What the app publishes for the daemon to read. Only the app writes here; the daemon only reads. The daemon creates it, mode 0755, before each start. |
+| `share/glance.json` | The app's glance file (see [The glance file](#the-glance-file)). May be missing. |
 | `app.log` | What the app writes to standard output and standard error. At 1 MB it is moved to `app.log.1` and started again. |
 
 The socket the app listens on is `/run/techo5-app.sock`. It is in `/run`, so it goes with every
@@ -69,9 +71,10 @@ added to the daemon's own:
 
 | Variable | Value |
 |---|---|
-| `TECHO5_APP_PROTOCOL` | This protocol's version: `1`. |
+| `TECHO5_APP_PROTOCOL` | This protocol's version: `2`. |
 | `TECHO5_APP_SOCKET` | The socket to listen on. |
 | `TECHO5_APP_DATA` | The app's data directory (also `$HOME` and the working directory). |
+| `TECHO5_APP_SHARE` | The `share/` directory. An app reads the path from here and never hard-codes it. |
 | `TECHO5_APP_NEW` | Where to put a newer version (see [Updating](#updating)). |
 | `TECHO5_OS_VERSION` | The daemon's version, as `v1.6.62`, or `v0.0.0-dev` for a development build. |
 | `TECHO5_APP_ROLLED_BACK` | Set only after a rollback: the SHA-256, in hex, of the version that was put by. |
@@ -118,11 +121,15 @@ one ends the connection.
 The connection's first line, from the daemon:
 
 ```json
-{"protocol": 1, "name": "Kitchen", "w": 1280, "h": 800}
+{"protocol": 2, "name": "Kitchen", "w": 1280, "h": 800}
 ```
 
 - `protocol` is this document's version. An app that does not speak it sends a kind 2 problem and
-  closes the connection.
+  closes the connection, before any picture. The daemon then connects again with the hello of the
+  version before, down to version 1, and keeps greeting this run of the app with that version until
+  the app is started again. So an app written for an older version keeps running. It gets this
+  version's environment all the same, and what it does not know of, such as `share/`, it leaves alone.
+  A problem the app sends first while it stays connected is only a problem to show.
 - `name` is the device's name.
 - `w` and `h` are the page's size in pixels: the screen's.
 
@@ -236,10 +243,96 @@ So that it does not download the same broken version over and over, an app that 
 A version left at `bin/app.new` when the daemon starts, after a power cut say, is put in place then,
 on trial like any other.
 
-## What version 1 does not have
+## The glance file
+
+The app may write `share/glance.json`: what it wants the device to show of it outside its own page,
+on the home screen's agenda and task cards. The home screen's agenda and tasks come from here and
+nowhere else; the device has no calendar or to-do list of its own.
+
+**Writing (the app):**
+
+- Write it beside its place (for example `glance.json.part` in the same directory), fsync, then
+  rename it into place, so the daemon never reads half a file. Write it as mode 0644.
+- At most 256 KB, UTF-8 JSON.
+- Write it when its content changes, at the start of a new day (local time), and at least every 10
+  minutes while the app's own data is fresh, so `updated_at` moves.
+- Remove it when the app has nothing to show (not set up, logged out).
+
+**Reading (the daemon):**
+
+- It looks at the file at most once a second while it draws, and reads it again when it changed.
+- No file, a file that does not parse or breaks a rule below, or a `format` it does not know: the
+  home screen shows nothing of the app, never older data from before.
+- Fields it does not know are ignored. New fields may be added without a new `format`.
+- **Stale:** a file whose `updated_at` is more than 30 minutes ago is from an app that is not running
+  or is stuck. The home screen shows nothing of it. When `offline` is true the app is running but has
+  not reached its server since `synced_at`; the data is still the best there is, so it is shown, with
+  a mark that there is no connection.
+- It finds a day by `days[].date`, and never takes `days[0]` for today: the file may be from before
+  midnight.
+- A tap on one of the app's items, or on the date under the clock, opens the App page. Nothing goes
+  back to the app: a task is not ticked off from the home screen.
+
+**Format 1:**
+
+```json
+{
+  "format": 1,
+  "app": "Buddyplan",
+  "updated_at": "2026-12-06T14:03:00+01:00",
+  "synced_at": "2026-12-06T14:02:41+01:00",
+  "offline": false,
+  "days": [
+    {
+      "date": "2026-12-06",
+      "tasks": [
+        {"id": "17", "title": "Empty the dishwasher", "state": "open", "icon": "kitchen", "color": "#4E9A8B", "person": null},
+        {"id": "23", "title": "Tidy the room", "state": "waiting", "icon": "bed", "color": "#E07A5F", "person": "Person B"}
+      ],
+      "agenda": [
+        {"title": "Football at home against FC Club JO15-2", "start": "10:30", "end": "12:00", "person": "Person A", "color": "#3D5A80"},
+        {"title": "Grandma's birthday", "start": null, "end": null, "person": "Person B", "color": null}
+      ]
+    }
+  ]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | The glance format's version. Only a change that breaks a reader raises it (a field removed, renamed or meaning something else). |
+| `app` | The name to show with the cards. |
+| `updated_at` | When the app wrote the file: RFC 3339, with the local offset. Required. |
+| `synced_at` | When the app last had fresh data from its server, or `null` if never. |
+| `offline` | The app's last try to reach its server failed. |
+| `days` | Today and the next days, ascending, at most 7. A day without data is left out. A day present with empty lists means "nothing". |
+| `days[].date` | The local date, `YYYY-MM-DD`. |
+| `days[].tasks` | That day's tasks, in the order the app shows them. |
+| `tasks[].id` | Opaque and stable for the task. |
+| `tasks[].title` | The text to show. |
+| `tasks[].state` | `open`, `done`, or `waiting` (reported, waiting for a parent's approval: shown neither as done nor as open). Any other state makes the file unreadable. |
+| `tasks[].icon` | A Material Symbols name, as a hint. The device may draw a plain bullet instead. |
+| `tasks[].color` | The person's color, `#RRGGBB`, or `null`. |
+| `tasks[].person` | The person's name, or `null` when the app does not know it. |
+| `days[].agenda` | That day's agenda items: items without a time first, then by start time. |
+| `agenda[].title` | The text to show. |
+| `agenda[].start`, `agenda[].end` | Local `HH:MM`, or `null`. With no `start` the item is all day (or has no time). An `end` before the `start` is the next day's. |
+| `agenda[].person` | Whose agenda row it is in, or `null`. |
+| `agenda[].color` | `#RRGGBB`, or `null` for the device's own. |
+
+The colors are light-theme swatches. In a dark theme the device may darken them or use them only as
+an accent.
+
+The file holds only what is meant to be seen on the wall: no tokens, URLs or settings.
+
+`techo5-app-fake` reads the file as the device does and logs what it makes of it each time it
+changes: what it would show, or why it would show nothing.
+
+## What version 2 does not have
 
 These are not there yet. An app must not depend on them:
 
+- acting on the home screen's cards, such as ticking off a task there;
 - being told when the screen is off, dimmed for the night, or showing something else. The connection
   only says whether the page is up or about to be;
 - keeping the screen on;
@@ -255,9 +348,16 @@ it was copied at. A change an app could notice goes like this:
 1. The change is written here first, with the version raised by one (`app.Protocol` in
    `echod/internal/feature/app/files.go`), and the old version's behavior kept where that is possible.
 2. The daemon is changed to match.
-3. The copy in the app's repository is replaced.
+3. The change is in a tag of this repository, from which the app's repository takes its copy over.
 
 The app's side never changes the protocol on its own. When it needs something new, it asks for it.
+
+## Versions
+
+- **2:** the `share/` directory, `TECHO5_APP_SHARE` and [the glance file](#the-glance-file). The socket
+  did not change. An app on version 1 still runs: it refuses the version 2 hello, and is greeted with
+  version 1's.
+- **1:** the first.
 
 ## Developing without a device
 
@@ -275,6 +375,7 @@ techo5-app-fake -app ./path/to/app                         # then open http://12
 - The app runs from `./app-fake/bin/app`, copied there at every start. Its data is in
   `./app-fake/data` and its output in `./app-fake/app.log`.
 - `-size 960x480` is a Show 5.
+- `-protocol 1` says version 1 in the hello, as to an app that refused version 2.
 - `-socket path` connects to an app started by hand, for example under a debugger with
   `TECHO5_APP_SOCKET=path`.
 

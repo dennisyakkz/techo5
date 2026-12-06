@@ -44,7 +44,7 @@ func TestTheAppIsStreamedOverItsSocket(t *testing.T) {
 	}
 	defer ln.Close()
 	was := appLink
-	appLink = func() (app.State, string) { return app.Running, sock }
+	appLink = func() (app.State, string, uint64) { return app.Running, sock, 1 }
 	t.Cleanup(func() { appLink = was })
 
 	hello := make(chan map[string]any, 1)
@@ -109,5 +109,76 @@ func TestBadRawPixelsAreNotDrawn(t *testing.T) {
 	s.paintRaw(m[5 : len(m)-4]) // a pixel short
 	if s.view.Ready {
 		t.Error("something was drawn")
+	}
+}
+
+// problemMessage is a kind 2 problem framed as an app sends it.
+func problemMessage(text string) []byte {
+	msg := make([]byte, 5+len(text))
+	binary.BigEndian.PutUint32(msg, uint32(1+len(text)))
+	msg[4] = kindProblem
+	copy(msg[5:], text)
+	return msg
+}
+
+// An app that speaks only version 1 refuses the version 2 hello, with a problem and by hanging up; it is
+// greeted again with version 1 and runs. An app whose first word is a problem but that stays connected
+// has not refused anything, and keeps the newest version.
+func TestAnOlderAppIsGreetedInItsVersion(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
+	if err := config.Set().Dashboard().Mode(config.DashboardApp); err != nil {
+		t.Fatal(err)
+	}
+	sock := filepath.Join(t.TempDir(), "app.sock")
+	ln, err := net.Listen("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	was := appLink
+	appLink = func() (app.State, string, uint64) { return app.Running, sock, 7 }
+	t.Cleanup(func() { appLink = was })
+
+	hellos := make(chan float64, 4)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			var h map[string]any
+			line, _ := bufio.NewReader(c).ReadBytes('\n')
+			_ = json.Unmarshal(line, &h)
+			v, _ := h["protocol"].(float64)
+			hellos <- v
+			if v != 1 {
+				_, _ = c.Write(problemMessage("This app speaks protocol 1."))
+				c.Close()
+				continue
+			}
+			_, _ = c.Write(rawMessage(0, 0, 8, 8, color.RGBA{1, 2, 3, 0}))
+			time.Sleep(time.Second)
+			c.Close()
+		}
+	}()
+
+	f := &Feature{}
+	f.Stream(8, 8)
+	t.Cleanup(f.Close)
+	for i, want := range []float64{app.Protocol, 1} {
+		select {
+		case v := <-hellos:
+			if v != want {
+				t.Fatalf("hello %d said protocol %v, want %v", i, v, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("no hello %d", i)
+		}
+	}
+	if v := appHello.version(7); v != 1 {
+		t.Errorf("this run is greeted with %d, want 1", v)
+	}
+	if v := appHello.version(8); v != app.Protocol {
+		t.Errorf("the next run is greeted with %d, want %d", v, app.Protocol)
 	}
 }

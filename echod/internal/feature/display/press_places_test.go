@@ -16,8 +16,7 @@ import (
 	"github.com/HuskerMinion/techo5/echod/internal/hardware/touch"
 )
 
-// The press on the places beyond the buttons: the clock's places to tap, the calendar's days and
-// events, the parts of the sheets over the dashboard and the music library. Each case is a page, where
+// The press on the places beyond the buttons: the clock's places to tap, the parts of the sheets over the dashboard and the music library. Each case is a page, where
 // on it a tap acts (the press shows there and nowhere else), and where on it a tap does nothing (the
 // page is drawn there as it is without a finger).
 
@@ -28,7 +27,7 @@ type placeCase struct {
 	scene scene
 	on    func(r *renderer) image.Rectangle
 	off   func(r *renderer) (image.Point, bool)
-	// calendars is whether this device shows a calendar, which the date and the next events need to
+	// calendars is whether the app shows an agenda here, which the date and the next events need to
 	// open anything.
 	calendars bool
 }
@@ -49,10 +48,6 @@ func placeCases(t *testing.T) []placeCase {
 	at := time.Date(2026, 9, 16, 14, 7, 0, 0, time.Local)
 	song := home.Radio{Now: "KXYZ 101.1", Title: "Take It Easy", Artist: "Eagles"}
 	clock := calendarScenes()["clock-next-up"]
-	month := calendarScenes()["calendar-month"]
-	detail := month
-	ev := lookEvents()[0]
-	detail.cal.detail = &ev
 	weatherAt := func(r *renderer) image.Rectangle {
 		r.weatherMu.Lock()
 		defer r.weatherMu.Unlock()
@@ -63,46 +58,6 @@ func placeCases(t *testing.T) []placeCase {
 		defer r.weatherMu.Unlock()
 		return r.dateAt
 	}
-	// calAt is the first of the calendar's places of kind that is the one a tap at its middle finds.
-	calAt := func(kind calHitKind) func(r *renderer) image.Rectangle {
-		return func(r *renderer) image.Rectangle {
-			r.calMu.Lock()
-			hits := append([]calHit(nil), r.calHits...)
-			r.calMu.Unlock()
-			for _, h := range hits {
-				if got, ok := r.calendarHit(mid(h.r)); ok && h.kind == kind && got.kind == kind && got.r == h.r {
-					return h.r
-				}
-			}
-			return image.Rectangle{}
-		}
-	}
-	// theViewShown is the Month of the switch over the month: the view shown, which a tap does nothing
-	// on. It is the switch's last, just right of the views that are buttons.
-	theViewShown := func(r *renderer) (image.Point, bool) {
-		r.calMu.Lock()
-		defer r.calMu.Unlock()
-		right, y := 0, 0
-		for _, h := range r.calHits {
-			if h.kind == calViewDay || h.kind == calViewWeek {
-				right, y = max(right, h.r.Max.X), mid(h.r).Y
-			}
-		}
-		return image.Pt(right+r.s(10), y), right > 0
-	}
-	// aDayBesideTheWindow is a day of the month outside the event's window: a tap there closes it.
-	aDayBesideTheWindow := func(r *renderer) (image.Point, bool) {
-		r.calMu.Lock()
-		hits := append([]calHit(nil), r.calHits...)
-		r.calMu.Unlock()
-		for _, h := range hits {
-			if got, _ := r.calendarHit(mid(h.r)); h.kind == calDay && got.kind == calOutside {
-				return mid(h.r), true
-			}
-		}
-		return image.Point{}, false
-	}
-
 	drawn := func(s scene) scene {
 		s.now, s.phase, s.showDash, s.dashMode = at, "idle", true, config.DashboardDrawn
 		if s.drawn.Sections == nil {
@@ -148,7 +103,7 @@ func placeCases(t *testing.T) []placeCase {
 			return r.nextCardAt
 		}},
 		{name: "clock-date", scene: clock, calendars: true, on: dateAt},
-		// With no calendar shown here, the date and the card open nothing.
+		// With no agenda from the app, the date and the card open nothing.
 		{name: "clock-date-no-calendar", scene: clock, off: func(r *renderer) (image.Point, bool) {
 			b := dateAt(r)
 			return mid(b), !b.Empty()
@@ -159,10 +114,6 @@ func placeCases(t *testing.T) []placeCase {
 		// The word with the music's page not put away is no way back to it.
 		{name: "clock-music-word-not-away", scene: scene{now: at, phase: "idle", playing: true, radio: song},
 			off: func(r *renderer) (image.Point, bool) { return mid(r.playingButton()), true }},
-		{name: "calendar-day", scene: month, on: calAt(calDay)},
-		{name: "calendar-event", scene: month, on: calAt(calEvent)},
-		{name: "calendar-view-shown", scene: month, off: theViewShown},
-		{name: "calendar-day-under-window", scene: detail, on: calAt(calClose), off: aDayBesideTheWindow},
 		{name: "media-play", scene: drawn(scene{dashMedia: &media}),
 			on: func(r *renderer) image.Rectangle { return partOf(mediaParts(r), mediaPartPlay) },
 			off: func(r *renderer) (image.Point, bool) {
@@ -223,18 +174,10 @@ func placeCases(t *testing.T) []placeCase {
 // written there to look at.
 func TestAPressShowsWhereItsTapActs(t *testing.T) {
 	dir := os.Getenv("SHOW_PREVIEW")
-	// The week view on, for the Day, Week and Month switch over the month.
 	config.Use(filepath.Join(t.TempDir(), "state.json"))
-	if err := config.Set().Calendar().Week(true); err != nil {
-		t.Fatal(err)
-	}
 	for _, c := range placeCases(t) {
-		want := []string(nil)
 		if c.calendars {
-			want = lookOrder
-		}
-		if err := config.Set().Calendar().Sources(want); err != nil {
-			t.Fatal(err)
+			c.scene.agendaApp = "Planner"
 		}
 		plain := testRenderer()
 		plain.draw(c.scene)
@@ -291,19 +234,16 @@ func writePressed(t *testing.T, path string, r *renderer) {
 	}
 }
 
-// A press made on one view of the calendar, on a sheet over the dashboard or on a page of the library
+// A press made on a sheet over the dashboard or on a page of the library
 // is not shown on the one a tap there brings up.
 func TestAPressIsNotCarriedToTheViewItOpened(t *testing.T) {
 	now := time.Now()
-	month := calendarScenes()["calendar-month"]
-	day := calendarScenes()["calendar-day"]
 	media := scene{now: now, phase: "idle", showDash: true, dashMedia: &mediaView{}}
 	lib := libraryView{sheet: libSheetWith(libAlbums, nil, "")}
 	library := scene{now: now, phase: "idle", showDash: true, dashLibrary: &lib}
 	other := libraryView{sheet: libSheetWith(libArtists, nil, "")}
 	tab := scene{now: now, phase: "idle", showDash: true, dashLibrary: &other}
 	for name, pair := range map[string][2]scene{
-		"a day of the month": {month, day},
 		"Library on a sheet": {media, library},
 		"a tab of it":        {library, tab},
 	} {

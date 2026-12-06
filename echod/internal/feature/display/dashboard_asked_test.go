@@ -3,13 +3,17 @@
 package display
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/HuskerMinion/techo5/echod/internal/config"
 )
 
 // A dashboard Home Assistant put up stays past the time one opened by a finger is forgotten, until
 // Home Assistant takes it down.
 func TestDashboardShownByHomeAssistantStays(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
 	d := &Display{}
 	d.dashboardAsked(true)
 	if !d.dash || !d.dashHeld {
@@ -30,6 +34,7 @@ func TestDashboardShownByHomeAssistantStays(t *testing.T) {
 
 // One opened by a finger is still forgotten.
 func TestDashboardOpenedByHandIsForgotten(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
 	d := &Display{}
 	d.dash, d.dashTouched = true, time.Now().Add(-20*time.Minute)
 	d.dashScene(&scene{phase: "idle"}, false)

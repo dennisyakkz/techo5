@@ -378,14 +378,6 @@ func (f *Feature) save(w http.ResponseWriter, r *http.Request) {
 		problem = saveLock(r)
 	case "place":
 		problem = savePlace(r)
-	case "calendar":
-		problem = saveCalendarLink(r)
-	case "calendar-remove":
-		problem = removeCalendarLink(r)
-	case "calendar-look":
-		problem = saveCalendarLook(r)
-	case "todo":
-		problem = saveTodo(r)
 	case "ringwait":
 		if err := config.Set().Ring().NoWaitWalk(r.PostFormValue("walk") == ""); err != nil {
 			problem = trf("web_page_could_not_save_it_s", err.Error())
@@ -670,8 +662,6 @@ func (f *Feature) drawTab(ctx context.Context, w http.ResponseWriter, token, tab
 		ownFontsSection(w, token)
 		dashboardPanelSection(w, token)
 		dashboardSection(w, token)
-		calendarLookSection(w, token)
-		todoSection(w, token)
 		fmt.Fprintf(w, `<h3>%s</h3>`, tr("web_page_group_photos"))
 		immichSection(w, token)
 		photosSection(w, token)
@@ -723,7 +713,6 @@ func (f *Feature) drawTab(ctx context.Context, w http.ResponseWriter, token, tab
 		nameSection(w, token)
 		placeSection(w, token)
 		timezoneSection(w, token)
-		calendarLinksSection(w, token)
 		updatesSection(w, token)
 		storageSection(w, token)
 		addonsSection(w, token)

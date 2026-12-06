@@ -3,11 +3,9 @@
 package display
 
 import (
-	"image"
 	"path/filepath"
 	"strings"
 	"testing"
-	"unicode/utf8"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/basicfont"
@@ -52,35 +50,5 @@ func TestShow5VoiceLabelKeepsRoomBeforeLongProviderName(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("custom color row was missing")
-	}
-}
-
-func TestCalendarDetailWrapsJapaneseWithinItsLineBudget(t *testing.T) {
-	r := newRenderer(image.NewRGBA(image.Rect(0, 0, 960, 480)))
-	face := deviceCJKFace{basicfont.Face7x13}
-	title := "来週の水曜日は家族と一緒に買い物に出かける予定です"
-	width := 20 * 29
-	lines := r.calendarDetailLines(face, title, width, 3)
-	if len(lines) < 2 || strings.Join(lines, "") != title {
-		t.Fatalf("detail title did not wrap intact: %q", lines)
-	}
-	for _, line := range lines {
-		if !utf8.ValidString(line) || r.width(face, line) > width {
-			t.Errorf("invalid line %q", line)
-		}
-	}
-	long := strings.Repeat(title, 4)
-	lines = r.calendarDetailLines(face, long, width, 3)
-	if len(lines) != 3 || !strings.HasSuffix(lines[2], "…") {
-		t.Fatalf("long text ignored the line budget: %q", lines)
-	}
-	if got := r.calendarDetailLines(face, title, width, 0); len(got) != 0 {
-		t.Fatal("text was drawn with no room")
-	}
-	if room := calendarDetailRoom(354, 372, 32); room != 0 {
-		t.Fatalf("description would overlap the close button: %d lines", room)
-	}
-	if room := calendarDetailRoom(354, 308, 32); room != 2 {
-		t.Fatalf("unexpected location room: %d", room)
 	}
 }

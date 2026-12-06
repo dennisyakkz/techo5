@@ -94,7 +94,7 @@ func (d *Display) openDeck() bool {
 		d.deckPress = deckPress{seq: d.deckPress.seq + 1}
 	}
 	d.closeAlert()
-	d.calUntil, d.weatherUntil = time.Time{}, time.Time{}
+	d.weatherUntil = time.Time{}
 	d.sheet, d.dash, d.drawer, d.appsPop = false, false, false, false
 	pages := len(config.Get().Deck.Pages)
 	if d.deckPage >= pages {
@@ -149,7 +149,7 @@ func deckFrameKey(s scene, ringing, calling bool) string {
 // deckScene fills in what the deck page shows, when it is up.
 func (d *Display) deckScene(s *scene, now time.Time) {
 	// The pages asked for while the deck is up are drawn over it, and have the touches.
-	over := s.showSheet || s.showDrawer || s.showCamera || s.showWifi || s.showAlert || s.showCalendar ||
+	over := s.showSheet || s.showDrawer || s.showCamera || s.showWifi || s.showAlert ||
 		s.showWeather || s.showRadar || s.bt.Pairing || s.showCast || s.addonPage != nil
 	d.mu.Lock()
 	up := d.deckUp && s.phase == "idle" && !over

@@ -41,7 +41,7 @@ func summaries(t *testing.T) map[string]string {
 // are always open and show what they hold, and the cards that are only a note, a download or a button.
 var noSummary = map[string]bool{
 	"now": true, "switchedon": true, "diagnostics": true, "alarm_edit": true, "haalarms": true,
-	"thispage": true, "settingsfile": true, "giftreset": true, "calendar-look": true,
+	"thispage": true, "settingsfile": true, "giftreset": true,
 }
 
 // Every card says where it stands while shut, from what it is set to, and none says a secret, every
@@ -49,11 +49,9 @@ var noSummary = map[string]bool{
 func TestEveryCardSaysWhereItStands(t *testing.T) {
 	saveFakeSecrets(t)
 	const houseWord = "walnut-fake-house-word-long"
-	calendarURL := "https://calendar.example/ical/walnut-fake-calendar-secret/basic.ics"
 	for what, err := range map[string]error{
 		"house word": config.Set().Home().HouseWord(houseWord),
 		"brain":      config.Set().Brain().Set(config.Brain{Search: "http://192.168.1.20:8888"}),
-		"calendar":   config.Set().Calendar().Links([]config.CalendarLink{{ID: "walnut", Name: "Family", URL: calendarURL}}),
 		"baby key":   config.Set().Security().BabyKey("walnut-fake-baby-key"),
 		"baby":       config.Set().Security().Baby(true),
 		"screen key": config.Set().Security().ScreenKey("walnut-fake-screen-key"),
@@ -66,12 +64,11 @@ func TestEveryCardSaysWhereItStands(t *testing.T) {
 	got := summaries(t)
 
 	for name, want := range map[string]string{
-		"house":    "On · house word set",
-		"brain":    "Home Assistant · web search on",
-		"music":    "Set up",
-		"remote":   "Off",
-		"name":     deviceName(),
-		"calendar": "Family",
+		"house":  "On · house word set",
+		"brain":  "Home Assistant · web search on",
+		"music":  "Set up",
+		"remote": "Off",
+		"name":   deviceName(),
 	} {
 		if got[name] != want {
 			t.Errorf("%s says %q, not %q", name, got[name], want)
@@ -113,7 +110,7 @@ func TestEveryCardSaysWhereItStands(t *testing.T) {
 		}
 	}
 
-	secrets := []string{houseWord, calendarURL, "walnut-fake-calendar-secret", "walnut-fake-baby-key", "walnut-fake-screen-key"}
+	secrets := []string{houseWord, "walnut-fake-baby-key", "walnut-fake-screen-key"}
 	for _, v := range fakeSecrets {
 		secrets = append(secrets, v)
 	}

@@ -87,7 +87,7 @@ goes down. The device then restarts into first run. A reset clears:
 - Home Assistant's encryption key (none, so the next Home Assistant can add it with nothing typed),
   the device's access to Home Assistant (address and token), and realtime voice's key
 - every setting, back to how a new install has it: alarms, timers, the house word, the radio
-  stations, the dashboard, calendars, Music Assistant, the assistant's servers and keys, the theme,
+  stations, the dashboard, Music Assistant, the assistant's servers and keys, the theme,
   and automatic updates (off)
 - the SIP account and the phone book
 - the slideshow's photos, sounds and fonts of its own, wake word recordings and clips
@@ -1259,84 +1259,32 @@ other Shows don't have the switches.
   Turn it off for a dashboard or a clock without it. Mute, listening, replies, timers and Bluetooth
   pairing still show on the rim.
 
-### Calendar
+### Agenda and tasks
 
-The calendar page opens from the date under the clock. Under Settings → **Display** → **Calendar**,
-once a calendar is shown, and on the setup page's Screen tab. Each is also in Home
-Assistant.
+The agenda and the tasks on the home screen come from the app on the device (the Buddyplan
+dashboard, shown by the Dashboard's **App** mode): it writes them to a file the screen reads
+([the glance file](app-screen-protocol.md#the-glance-file)). The device has no calendar or to-do list
+of its own: there are no Home Assistant calendars, iCal links or Home Assistant to-do lists to choose,
+and no calendar page or To-do tab. Without the app, or while it has not written its file for half an
+hour, the screen shows no agenda and no tasks.
 
-- **Opens on**: the view the date opens, and the voice assistant and `calendar_show` too: *Month*
-  (the default), *Week*, *Day* (today) or *Coming up*. *Week* opens the month while Week view is off.
-  The next event on the clock still opens its own day.
-- **Day timeline**: a day on its hours, with the day's weather, the now line on today, ‹ › and a
-  swipe for the day before or after. Off shows the day as a list.
-- **Coming up, one line each**: one line per event, each day with its weather.
-- **Month details**: *Full* shows start times and the coming week's weather on the month, and event
-  icons on screens bigger than the Show 5. *Simple* shows events of several days as spanning bars,
-  the past days dimmed and today's number in a pill, and the rest as bars. It starts at Full on the
-  Show 8 and bigger, Simple on the Show 5.
-- **Event icons**: a small picture before a title like "Birthday", "Trash day" or "Dentist".
-- **Countdowns**: "in 25 min" on today's events.
-- **Week view**: seven days on their hours, and a Day, Week and Month switch over the month. It
-  starts on for the Show 8 and bigger, off for the Show 5.
-- **Week starts Monday**: the month's rows and the week's days start on Monday. Off by default, so
-  the week starts on Sunday.
-- **Calendar chips**: *Normal* (the default) or *Small*: with Small, the calendars' names over the
-  month stay at the header line's smaller size on rows of their own too, so many calendars take less
-  of the month.
-- **Next up on the clock**: the next event at the foot of the clock, with its countdown, when the
-  glance strip has nothing else to show. A tap opens its day.
-- **Next up within**: how far ahead the next event on the clock looks, and the one after it: *Today
-  or 12 hours* (the default: an event that is on, starts any time today or starts within 12 hours),
-  or *1 hour*, *3 hours*, *6 hours* or *12 hours*. An event that is already on always counts.
-- **Dashboard events**: which events the Dashboard clock style lists: *Coming week* (the default) or
-  *Today only*. With nothing left today, the list says "Nothing else today" (or "Nothing today" on a
-  day that had no events at all).
-- **Weather in the calendar**: the forecast on the days.
+What shows them:
 
-**Calendars from Home Assistant.** Every calendar Home Assistant already has is offered here, with
-nothing more to set up on the device: Google Calendar, CalDAV (iCloud and others), Microsoft 365, a
-Remote Calendar, its own Local Calendar, each a `calendar.` entity. Pick them under Settings →
-**General** → **Calendars**, or with the
-[`calendar_sources` action](actions.md#choose-the-calendars-shown). Each device keeps its own list, so a
-desk can show one person's calendar and the kitchen the family's. The device reads them with the
-token from [step 1](#1-give-the-device-access-to-home-assistant); no calendar password is ever on it.
+- **The next-up card** under the clock: the next item with its countdown, when the glance strip has
+  nothing else to show.
+- **The Agenda clock style**: today's and the coming days' items down the right, and today's tasks
+  under the date.
+- **The Dashboard clock style**: the coming items beside the time, and today's tasks under them.
+- **Event pop-ups**: an item coming up over the screen. Under Settings → **General**, once the app
+  shows an agenda: **Event pop-ups** on or off, how early, the chime, and all-day items. Each is also
+  in Home Assistant.
 
-**Calendars from a link.** A calendar that isn't in Home Assistant can be added by its iCal
-address, on the setup page's **System** tab, under **Calendars from a link**: a name and
-the address. Google Calendar has it under Settings, the calendar, **Secret address in iCal format**;
-iCloud gives a link when you share a calendar as a **Public Calendar**; Outlook has **Publish a
-calendar** under Settings, Calendar, Shared calendars (the ICS link). Anyone with the address can
-read the calendar, so the page never shows it again. The device reads it itself every 15 minutes.
+A task to do has a ring in its color, one waiting for a parent's approval an amber ring, and one
+done a filled dot, after the others. When the app shows its agenda without its server, the heading
+says "offline". A tap on the date, the next-up card, the agenda or the tasks opens the app.
 
-Sharing Week view or Month details from a big screen sets that value on a linked Show 5 too, as if
-it had been chosen there.
-
-With more than one calendar, the chips over the month turn a calendar off or on for this screen:
-its events leave every view, the clock and its event pop-ups. With many calendars, "+N" opens a list
-of them all. That choice stays on the device: it isn't shared or saved in a settings file.
-
-### To-do and shopping lists
-
-The Show, the Skylight and the Panel app can show Home Assistant's to-do lists: the Shopping List
-integration, Local To-do, Google Tasks, Todoist, anything that makes a `todo.` entity. They are off
-until you choose lists. Pick them on the setup page's **Screen** tab, under **To-do
-lists**, or with the [`todo_lists` action](actions.md#choose-the-to-do-lists-shown). Each device keeps
-its own, so the kitchen can show the shopping list and a desk the chores.
-
-Once a list is chosen the drawer (swipe in from the right edge) has a **To-do** tab: each list is a
-heading with its open items under it. A tap on an item marks it done in Home Assistant, and it leaves
-the list. Items already done aren't shown. The tab reads each list from Home Assistant with the token
-from [step 1](#1-give-the-device-access-to-home-assistant), reads it again when Home Assistant says it
-changed, and at least once a minute while it is open. The
-[`todo_show` action](actions.md#show-the-to-do-lists) opens it from an automation.
-
-By voice, with Home Assistant's Assist, "add milk to the shopping list" already works: Assist handles
-its lists itself, and nothing here is needed. With the
-[voice assistant without Home Assistant](#voice-without-home-assistant) the device has the same two
-requests of its own, for the lists chosen here: "add milk to the shopping list", and "what's on the
-shopping list". Name the list as Home Assistant does ("shopping" finds "Shopping List"); with one list
-chosen the name can be left out.
+With the [voice assistant without Home Assistant](#voice-without-home-assistant), "what's on today"
+reads the app's agenda and "what's still to do" its tasks.
 
 ### Fonts of your own
 
@@ -1903,16 +1851,15 @@ answer to a text-to-speech server, then out of the speaker as any answer is.
 What the model can do is the device's own: start, list and cancel timers; set, list and delete
 alarms and reminders; stop what is ringing or playing; set the volume; find, play and keep radio
 stations; play a news update; play music from Music Assistant, once one is set up on the device; call another device in
-the house; read the device's calendars and the weather, here or somewhere else; add to and read
-the device's [to-do lists](#to-do-and-shopping-lists); and put the forecast, the rain map or the
-calendar on the screen. It remembers the conversation for five minutes,
+the house; read the app's [agenda and tasks](#agenda-and-tasks) and the weather, here or somewhere
+else; and put the forecast or the rain map on the screen. It remembers the conversation for five minutes,
 for a follow-up. The town set under **Where this device is** goes into what the model is told, so
 its answers and web searches are about your town unless you name another place.
 
 With a [SearXNG](https://github.com/searxng/searxng) server's address it can also look things up on
 the web, like scores, news or opening hours, and read the pages it finds. SearXNG needs its JSON
-format turned on (`search.formats` in its `settings.yml`). Once a request has read the web, a
-calendar or a to-do list, nothing in that request can change anything, so words from outside can't make it act.
+format turned on (`search.formats` in its `settings.yml`). Once a request has read the web, the
+agenda or the tasks, nothing in that request can change anything, so words from outside can't make it act.
 
 To set it up, open the setup page, **Voice**, **Voice assistant**:
 
@@ -2767,10 +2714,10 @@ everyone: alarms and timers; the volume, bass and treble, the headphone output a
 wake word (while one is set: where none is, choosing one would turn listening on, so that asks for
 the PIN), the wake sound and the speaking voice; quiet hours, do not disturb and the sleep timer; the
 brightness and the night; the skin, theme, colors, font, text size and clock; and how the clock,
-pop-ups, photos and calendar look. What the device connects to, shares or takes from other systems
+pop-ups and photos look. What the device connects to, shares or takes from other systems
 asks for the PIN: everything under Connections, Privacy & Security and General (Wi-Fi, Bluetooth,
 SSH, updates, the time zone, the screen language), streaming and Music Assistant on the Sound card,
-which calendars and photo folders it shows, presence detection, the speaker gain, and the wake word's
+which photo folders it shows, presence detection, the speaker gain, and the wake word's
 threshold, which decides how much it hears and sends on. So does what reaches past the device: Now
 playing following another player (which puts that player's controls here), a camera's sound on this
 speaker, the call button (which dials the phone book), and Ignore room lights (which changes the
@@ -2996,12 +2943,12 @@ were deciding stays.
 
 The file leaves out what should not travel: keys and passwords (Home Assistant's, Music Assistant's,
 Immich's, the doorbell recorder's, the dashboard server's, the assistant's, OBS's and paired
-computers'), cameras' stream addresses and their login, calendars' private addresses, the settings
+computers'), cameras' stream addresses and their login, the settings
 lock's PIN, the house word, and any user, password or key written into an address. A restore keeps
 the device's own, but only for the same server: if the file points a setting at a different server,
 that setting's key or password is left empty for you to enter again. The page shows every server
-address the file changes, old and new, and names what will need entering again, including calendar
-links and paired computers that only the device the file came from has.
+address the file changes, old and new, and names what will need entering again, including paired
+computers that only the device the file came from has.
 
 A restore never opens a door on the device or has it listen or watch. Its privacy switches (SSH, the
 camera and screen pages, talking through cameras, recording takes of a word, the baby monitor), AirPlay, Spotify
@@ -3058,7 +3005,7 @@ here.
   passed on to the rest of the link as a change made there would be.
 
 Only everyday settings can be shared: the speaker's sound, how an answer is shown and spoken, alarms'
-sound and snooze, the screen, night, photos' timing and look, calendar pop-up timing and the calendar's look, and the
+sound and snooze, the screen, night, photos' timing and look, calendar pop-up timing, and the
 dashboard's behavior. Never what opens the device to the network or has it listen or
 watch (the same list a restore leaves alone, above), and never a password, a key, a server's address
 or the device's name. Also never anything about the microphones: what they hear, how readily and how

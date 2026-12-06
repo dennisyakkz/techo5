@@ -35,3 +35,9 @@ func (f *Feature) State() State { return f.sup.State() }
 
 // Socket is where the app listens.
 func (f *Feature) Socket() string { return f.sup.Files.Socket }
+
+// Starts changes with each run of the app.
+func (f *Feature) Starts() uint64 { return f.sup.Starts() }
+
+// Glance is where the app's glance file is.
+func (f *Feature) Glance() string { return f.sup.Files.Glance() }

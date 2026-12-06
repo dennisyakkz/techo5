@@ -12,23 +12,16 @@ import (
 type pageID struct {
 	phase                                                 string
 	call, ring, pin, ask, videoAsk, video, pairing, wifi  bool
-	qr, camTest, sheet, picker, camera, alert, calendar   bool
+	qr, camTest, sheet, picker, camera, alert             bool
 	deck, radar, weather, dash, dashSheet, playing, strip bool
 	drawer, drawerPick, saver, sunrise, redClock          bool
 	cat                                                   category
 	custom                                                string
 	tessPage, drawerTab                                   int
-	// cal is the calendar's view, and over the dashboard which sheet is up and the library's page: a
-	// tap on a day, on Library or on a tab puts something else under the finger.
-	cal      calPage
+	// Over the dashboard, which sheet is up and the library's page: a tap on Library or on a tab puts
+	// something else under the finger.
 	dashOver int
 	lib      libPageID
-}
-
-// calPage is which of the calendar's views a frame draws.
-type calPage struct {
-	month, day                  int64
-	week, agenda, detail, chips bool
 }
 
 // libPageID is which page of the music library a frame draws.
@@ -43,16 +36,11 @@ func pageOf(s *scene) pageID {
 		phase: s.phase, call: s.callPageUp(), ring: s.ring.any(), pin: s.pin.open, ask: s.setupAsking,
 		videoAsk: s.showVideoAsk, video: s.showVideo, pairing: s.bt.Pairing, wifi: s.showWifi,
 		qr: s.qrscan != nil, camTest: s.camtest != nil, sheet: s.showSheet, picker: s.showSheet && s.sheet.picker != "",
-		camera: s.showCamera, alert: s.showAlert, calendar: s.showCalendar, deck: s.showDeck, radar: s.showRadar,
+		camera: s.showCamera, alert: s.showAlert, deck: s.showDeck, radar: s.showRadar,
 		weather: s.showWeather, dash: s.showDash, dashSheet: s.showDash && s.dashSheetUp(), playing: s.nowPlaying,
 		strip: s.strip, drawer: s.showDrawer, drawerPick: s.showDrawer && s.drawerPick != "",
 		saver: s.slideshowScreensaver != nil, sunrise: s.sunrise > 0, redClock: s.redClock,
 		cat: s.sheet.cat, custom: s.custom.name, tessPage: s.tessPage, drawerTab: s.drawerTab,
-	}
-	if s.showCalendar {
-		v := s.cal
-		p.cal = calPage{month: v.month.Unix(), day: v.day.Unix(), week: v.week, agenda: v.agenda,
-			detail: v.detail != nil, chips: v.chipsOpen}
 	}
 	if s.showDash {
 		switch {

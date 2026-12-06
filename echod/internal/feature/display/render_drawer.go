@@ -37,21 +37,20 @@ const (
 	drawerRadio    = 1
 	drawerAnnounce = 2
 	drawerCall     = 3
-	drawerTodo     = 4 // only while lists are chosen (config.Todo)
-	drawerAddons   = 5 // only while an add-on with a page runs (addon_screen.go)
+	drawerAddons   = 4 // only while an add-on with a page runs (addon_screen.go)
 )
 
 func (p *paint) drawerW() int {
-	// Five tabs need the room "Announce" has with four, and six as much again.
-	return p.s(drawerWBase + drawerTodoExtra*max(len(shownTabs())-len(drawerTabs), 0))
+	// Five tabs need the room "Announce" has with four.
+	return p.s(drawerWBase + drawerTabExtra*max(len(shownTabs())-len(drawerTabs), 0))
 }
 func (p *paint) drawerEdge() int { return p.s(drawerEdgeBase) }
 func (p *paint) drawerSeg() int {
-	return p.s(drawerSegBase + drawerTodoExtra*max(len(shownTabs())-len(drawerTabs), 0))
+	return p.s(drawerSegBase + drawerTabExtra*max(len(shownTabs())-len(drawerTabs), 0))
 }
 
-// drawerTodoExtra is how much wider the drawer and its strip are with the To-do tab beside the other four.
-const drawerTodoExtra = 130
+// drawerTabExtra is how much wider the drawer and its strip are with the Add-ons tab beside the other four.
+const drawerTabExtra = 130
 
 var drawerTabs = []string{"Cameras", "Radio", "Announce", "Call"}
 
@@ -59,15 +58,12 @@ func drawerTabLabels() []string {
 	return []string{tr("cameras"), tr("drawer_radio"), tr("drawer_announce"), tr("drawer_call")}
 }
 
-// shownTabIDs are the tabs this screen offers, as the drawerCameras to drawerTodo they are: no Announce
-// or Call tab where there is no microphone to talk with, and a To-do tab only once a list is chosen.
+// shownTabIDs are the tabs this screen offers, as the drawerCameras to drawerAddons they are: no Announce
+// or Call tab where there is no microphone to talk with, and an Add-ons tab only while one has a page.
 func shownTabIDs() []int {
 	ids := []int{drawerCameras, drawerRadio}
 	if hasMicrophone() {
 		ids = append(ids, drawerAnnounce, drawerCall)
-	}
-	if len(config.Get().Todo.Lists) > 0 {
-		ids = append(ids, drawerTodo)
 	}
 	if len(addonTiles()) > 0 {
 		ids = append(ids, drawerAddons)
@@ -86,8 +82,6 @@ func shownTabs() []string {
 
 func tabName(id int) string {
 	switch id {
-	case drawerTodo:
-		return "To-do"
 	case drawerAddons:
 		return "Add-ons"
 	}
@@ -97,8 +91,6 @@ func tabName(id int) string {
 // tabLabel is a tab's name in the screen's language.
 func tabLabel(id int) string {
 	switch id {
-	case drawerTodo:
-		return tr("drawer_todo")
 	case drawerAddons:
 		return tr("drawer_addons")
 	}
@@ -192,9 +184,6 @@ func drawerRows(s scene) ([]settingRow, string) {
 	}
 	if s.drawerTab == drawerCall {
 		return callRows(s)
-	}
-	if s.drawerTab == drawerTodo {
-		return todoRows(s)
 	}
 	if s.drawerTab == drawerAddons {
 		return addonRows()

@@ -80,16 +80,6 @@ func pressCases() []pressCase {
 			func(r *renderer) image.Rectangle { _, play, _, _ := r.stripButtons(); return play }},
 		{"strip-close", scene{now: at, phase: "idle", strip: true, playing: true, radio: song},
 			func(r *renderer) image.Rectangle { _, _, _, x := r.stripButtons(); return x }},
-		{"calendar-done", calendarScenes()["calendar-month"], func(r *renderer) image.Rectangle {
-			r.calMu.Lock()
-			defer r.calMu.Unlock()
-			for _, h := range r.calHits {
-				if h.kind == calDone {
-					return h.r
-				}
-			}
-			return image.Rectangle{}
-		}},
 		{"settings-row", scene{now: at, phase: "idle", showSheet: true, sheet: settings{cat: catSound, volume: 15, wakeWord: "Okay Nabu"}},
 			firstZone(zoneRow)},
 		{"settings-rail", scene{now: at, phase: "idle", showSheet: true, sheet: settings{cat: catSound, volume: 15, wakeWord: "Okay Nabu"}},
@@ -351,7 +341,6 @@ func TestNothingIsPressedAfterAPageChange(t *testing.T) {
 		"the dashboard":      {now: now, phase: "idle", showDash: true},
 		"now playing":        {now: now, phase: "idle", nowPlaying: true},
 		"a voice turn":       {now: now, phase: "listening"},
-		"the calendar":       {now: now, phase: "idle", showCalendar: true},
 		"a camera":           {now: now, phase: "idle", showCamera: true},
 		"the music's strip":  {now: now, phase: "idle", strip: true},
 		"the deck":           {now: now, phase: "idle", showDeck: true},

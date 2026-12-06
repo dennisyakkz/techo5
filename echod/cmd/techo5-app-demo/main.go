@@ -96,8 +96,9 @@ func serve(c net.Conn, st *state) {
 	if json.Unmarshal(line, &h) != nil || h.W <= 0 || h.H <= 0 {
 		return
 	}
-	if h.Protocol != 1 {
-		send(c, kindProblem, []byte("This app speaks protocol 1; the device speaks another."))
+	// Version 2 only added the share directory, which this app does not use, so it speaks both.
+	if h.Protocol != 1 && h.Protocol != 2 {
+		send(c, kindProblem, []byte("This app speaks protocols 1 and 2; the device speaks another."))
 		return
 	}
 	log.Printf("demo: %s connected, %dx%d", h.Name, h.W, h.H)

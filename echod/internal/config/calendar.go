@@ -5,23 +5,11 @@ import (
 	"time"
 )
 
-// Calendar is which of Home Assistant's calendars this device shows (docs/calendar-and-night-plan.md).
-// Each device keeps its own: one on a desk shows its owner's, one in a kitchen the family's.
+// Calendar is how this device shows the agenda, which is the app's (feature/home buddyplan.go): the
+// event pop-ups and the clock's next-up card and agenda.
 type Calendar struct {
-	// Sources are calendar entities, in the order they were chosen, and the Links as "ical.<id>". None:
-	// no calendar on this device.
-	Sources []string `json:"sources,omitempty"`
-
-	// Links are calendars read from their iCal address rather than from Home Assistant: what Google,
-	// iCloud and Outlook give as a calendar's private address. The address is a secret - anyone who has
-	// it can read the calendar - so it is never shown again once saved.
-	Links []CalendarLink `json:"links,omitempty"`
-
 	// Popups puts an event coming up on the screen. Off unless somebody turns it on.
 	Popups bool `json:"popups,omitempty"`
-
-	// PopupCalendars are the calendars whose events pop up; none is every one this device shows.
-	PopupCalendars []string `json:"popup_calendars,omitempty"`
 
 	// PopupBefore is how many minutes before an event it pops up: 0 for the default quarter hour, -1
 	// for as it starts.
@@ -79,11 +67,6 @@ type Calendar struct {
 	// MondayFirst starts the month's and the week's rows on Monday rather than Sunday. Off unless
 	// somebody turns it on.
 	MondayFirst bool `json:"monday_first,omitempty"`
-
-	// Hidden are the calendars turned off with the calendar page's chips: their events are left out of
-	// this screen's calendar and the clock's next event. This device's alone, like the calendars it
-	// shows: never shared, and a settings file neither carries nor changes it (KeepOwn).
-	Hidden []string `json:"hidden,omitempty"`
 }
 
 // The values Week and MonthDetails take besides empty.
@@ -137,32 +120,10 @@ func (c Calendar) PopupLead() int {
 	return c.PopupBefore
 }
 
-// CalendarLink is one calendar read from its iCal address.
-type CalendarLink struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	URL  string `json:"url"`
-}
-
-// CalendarLinkPrefix begins a Links calendar's id among the Sources.
-const CalendarLinkPrefix = "ical."
-
 type CalendarWriter struct{ st *Store }
-
-func (w CalendarWriter) Links(v []CalendarLink) error {
-	return w.st.Update(func(c *Config) { c.Calendar.Links = v })
-}
-
-func (w CalendarWriter) Sources(v []string) error {
-	return w.st.Update(func(c *Config) { c.Calendar.Sources = v })
-}
 
 func (w CalendarWriter) Popups(v bool) error {
 	return w.st.Update(func(c *Config) { c.Calendar.Popups = v })
-}
-
-func (w CalendarWriter) PopupCalendars(v []string) error {
-	return w.st.Update(func(c *Config) { c.Calendar.PopupCalendars = v })
 }
 
 // PopupLead sets how many minutes before an event it pops up; 0 is as it starts.
@@ -284,8 +245,4 @@ func (w CalendarWriter) MonthDetails(full bool) error {
 // Opens sets the view the calendar opens on: one of the Opens values, or empty for the month.
 func (w CalendarWriter) Opens(v string) error {
 	return w.st.Update(func(c *Config) { c.Calendar.Opens = v })
-}
-
-func (w CalendarWriter) Hidden(v []string) error {
-	return w.st.Update(func(c *Config) { c.Calendar.Hidden = v })
 }

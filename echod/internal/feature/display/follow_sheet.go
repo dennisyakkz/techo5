@@ -38,9 +38,9 @@ func followPicker(demo bool) pickerView {
 				p.cur = i
 			}
 		case on[i]:
-			p.opts = append(p.opts, calendarOn+n)
+			p.opts = append(p.opts, markOn+n)
 		default:
-			p.opts = append(p.opts, calendarOff+n)
+			p.opts = append(p.opts, markOff+n)
 		}
 	}
 	if len(entities) > 2 {
@@ -92,3 +92,10 @@ func demoPlayers(names []string) []string {
 	}
 	return out
 }
+
+// The marks beside each choice of a list that takes several. The screen's typeface has these circles
+// and no check mark.
+const (
+	markOn  = "●  "
+	markOff = "○  "
+)

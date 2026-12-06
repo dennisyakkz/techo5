@@ -123,7 +123,7 @@ func TestTesseraPreview(t *testing.T) {
 		scene{now: at, phase: "idle", showDash: true, dashMode: config.DashboardTessera, tessera: v, tessOn: true})
 }
 
-// The portrait panel's clock and month in a light theme (Paper) and in a dark skin (Earthrise), beside
+// The portrait panel's clock in a light theme (Paper) and in a dark skin (Earthrise), beside
 // the Commodore 64 skins' portrait previews, which were the only ones.
 func TestPortraitPreviews(t *testing.T) {
 	config.Use(filepath.Join(t.TempDir(), "state.json"))
@@ -132,14 +132,12 @@ func TestPortraitPreviews(t *testing.T) {
 	t.Cleanup(func() { skinPreview = old; applyTheme(current()) })
 	at := time.Date(2026, 9, 16, 14, 7, 0, 0, time.Local)
 	clock := scene{now: at, phase: "idle", weather: home.Weather{Condition: "partlycloudy", Temp: "72°"}}
-	month := calendarScenes()["calendar-month"]
 	for _, look := range []struct {
 		name, theme, skin string
 	}{{"Paper", "Paper", skinNone}, {"earthrise", "", skinEarthrise}} {
 		skinPreview = look.skin
 		applyTheme(themes[themeIndex(look.theme)])
 		goldenDraw(t, "clock-"+look.name+"-panel-portrait", portraitWide, portraitHigh, clock)
-		goldenDraw(t, "calendar-month-"+look.name+"-panel-portrait", portraitWide, portraitHigh, month)
 	}
 }
 
@@ -161,7 +159,7 @@ func TestSunriseSkipPreview(t *testing.T) {
 	}
 }
 
-// The clock, the month, the weather and the drawn dashboard on a 2560 by 1600 tablet: the Show 5's
+// The clock, the weather and the drawn dashboard on a 2560 by 1600 tablet: the Show 5's
 // layout at more than two and a half times its size.
 func TestPanelBigPreviews(t *testing.T) {
 	config.Use(filepath.Join(t.TempDir(), "state.json"))
@@ -172,9 +170,8 @@ func TestPanelBigPreviews(t *testing.T) {
 		week = append(week, hass.Day{When: at.AddDate(0, 0, i), Condition: c, High: float64(78 - 3*i), Low: float64(55 - 2*i), Rain: 10 * i})
 	}
 	for name, s := range map[string]scene{
-		"clock":          {now: at, phase: "idle", weather: sky},
-		"calendar-month": calendarScenes()["calendar-month"],
-		"weather":        {now: at, phase: "idle", weather: sky, forecast: week, showWeather: true},
+		"clock":   {now: at, phase: "idle", weather: sky},
+		"weather": {now: at, phase: "idle", weather: sky, forecast: week, showWeather: true},
 		"dash-tiles-normal": {now: time.Date(2026, 10, 4, 14, 7, 0, 0, time.Local), phase: "idle", showDash: true,
 			dashMode: config.DashboardDrawn, drawn: fourControls()},
 	} {

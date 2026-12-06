@@ -106,6 +106,10 @@ type stream struct {
 	frame   *image.RGBA // painted in place as pictures arrive, under mu
 	stopped bool
 	enc     *json.Encoder
+
+	// problemFirst is the app's first word on this connection being a problem: with the connection
+	// then closed by it, before any picture, the app refused the hello's version. Only read sets it.
+	problemFirst bool
 }
 
 // DrawStream draws the streamed dashboard into dst, and reports whether there was one to draw.
@@ -367,7 +371,7 @@ func (s *stream) once() error {
 // runs on the device can reach it; a hello that says which protocol this is; and then the same
 // conversation as with dashcast (docs/app-screen-protocol.md).
 func (s *stream) appOnce() error {
-	state, socket := appLink()
+	state, socket, run := appLink()
 	switch state {
 	case app.Missing:
 		s.problem("No app is installed on this device.")
@@ -385,7 +389,8 @@ func (s *stream) appOnce() error {
 	_ = c.SetDeadline(time.Now().Add(5 * time.Second))
 	enc := json.NewEncoder(c)
 	cfg := config.Get()
-	hello := map[string]any{"protocol": app.Protocol, "name": cfg.Device.Name, "w": s.w, "h": s.h}
+	version := appHello.version(run)
+	hello := map[string]any{"protocol": version, "name": cfg.Device.Name, "w": s.w, "h": s.h}
 	if err := enc.Encode(hello); err != nil {
 		return err
 	}
@@ -404,12 +409,51 @@ func (s *stream) appOnce() error {
 		s.mu.Unlock()
 		s.setField(Field{})
 	}()
-	slog.Info("dashboard: the app connected")
-	return s.read(c, c, true)
+	slog.Info("dashboard: the app connected", "protocol", version)
+	s.problemFirst = false
+	err = s.read(c, c, true)
+	if s.problemFirst && errors.Is(err, io.EOF) && appHello.older(run, version) {
+		slog.Info("dashboard: the app refused the hello; greeting it with the version before", "protocol", version-1)
+	}
+	return err
 }
 
-// appLink is where the app is and the socket it listens on: the device's, or a test's.
-var appLink = func() (app.State, string) { return app.Get().State(), app.Get().Socket() }
+// appLink is where the app is, the socket it listens on, and which run of it this is: the device's, or
+// a test's.
+var appLink = func() (app.State, string, uint64) {
+	return app.Get().State(), app.Get().Socket(), app.Get().Starts()
+}
+
+// appHello is the protocol version the app is greeted with: app.Protocol, until a run of it refuses
+// that, and then the version before, down to app.OldestProtocol, until it is started again.
+var appHello helloVersion
+
+type helloVersion struct {
+	mu   sync.Mutex
+	run  uint64
+	back int // how many versions back from app.Protocol this run speaks
+}
+
+// version is the hello's version for this run of the app.
+func (h *helloVersion) version(run uint64) int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if run != h.run {
+		h.run, h.back = run, 0
+	}
+	return app.Protocol - h.back
+}
+
+// older greets this run with the version before the one it refused, and reports whether there is one.
+func (h *helloVersion) older(run uint64, refused int) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if run != h.run || refused <= app.OldestProtocol || app.Protocol-h.back != refused {
+		return false
+	}
+	h.back++
+	return true
+}
 
 // read takes what the server sends until the connection ends: raw is what read deadlines are set on,
 // and local whether the server is the app on the device, which alone may send kindRaw.
@@ -420,7 +464,8 @@ func (s *stream) read(c io.Reader, raw net.Conn, local bool) error {
 	}
 	r := bufio.NewReaderSize(c, 256<<10)
 	var hdr [4]byte
-	alive := false // the server has said it sends kindAlive: its silence now means something
+	alive := false    // the server has said it sends kindAlive: its silence now means something
+	pictured := false // something was drawn on this connection
 	for {
 		if alive {
 			// Anything it sends counts, a picture as much as kindAlive. A read that runs out ends the
@@ -442,6 +487,7 @@ func (s *stream) read(c io.Reader, raw net.Conn, local bool) error {
 		case kindRaw:
 			if local {
 				s.paintRaw(msg[1:])
+				pictured, s.problemFirst = true, false
 			}
 		case kindAlive:
 			alive = true
@@ -455,8 +501,12 @@ func (s *stream) read(c io.Reader, raw net.Conn, local bool) error {
 				continue
 			}
 			s.paintDoubled(at, img)
+			pictured, s.problemFirst = true, false
 		case kindProblem:
 			s.problem(serverProblem(string(msg[1:])))
+			if local && !pictured {
+				s.problemFirst = true // and if the app then hangs up, it refused the hello
+			}
 		case kindKeyboard:
 			var fl Field
 			if json.Unmarshal(msg[1:], &fl) == nil {
@@ -472,6 +522,7 @@ func (s *stream) read(c io.Reader, raw net.Conn, local bool) error {
 				continue
 			}
 			s.paint(at, img)
+			pictured, s.problemFirst = true, false
 		}
 	}
 }

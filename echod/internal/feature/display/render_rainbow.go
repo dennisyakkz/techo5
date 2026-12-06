@@ -71,7 +71,7 @@ func rainbowKeyOf(s scene) (rainbowPageKey, bool) {
 	quiet := !s.showCamera && !s.showRadar && !s.showVolume && skipCacheable(s) && !s.press.on
 	k := rainbowPageKey{
 		second: s.now.Unix(), dash: s.showDash, sheet: s.showSheet, weather: s.showWeather, drawer: s.showDrawer,
-		calendar: s.showCalendar, deck: s.showDeck, alert: s.showAlert, strip: s.strip, tess: s.tessPage,
+		deck: s.showDeck, alert: s.showAlert, strip: s.strip, tess: s.tessPage,
 	}
 	if s.addonPage != nil {
 		k.addonID, k.addonHeld, k.addonRev = s.addonPage.id, s.addonPage.held, s.addonPage.sc.Rev

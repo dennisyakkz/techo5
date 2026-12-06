@@ -200,7 +200,7 @@ func (d *Display) openCustom(name string) bool {
 	d.customs.up, d.customs.last, d.customs.touched, d.customs.awayUntil = name, name, time.Now(), time.Time{}
 	d.appsPop = false // a panel's apps list does not wait under the screen to come back after it
 	d.closeAlert()
-	d.calUntil, d.weatherUntil = time.Time{}, time.Time{}
+	d.weatherUntil = time.Time{}
 	d.sheet, d.dash, d.drawer, d.deckUp = false, false, false, false
 	d.mu.Unlock()
 	slog.Info("custom screen up", "screen", name)
@@ -237,7 +237,7 @@ func (d *Display) customScene(s *scene, now time.Time) {
 	if len(customScreens) == 0 {
 		return
 	}
-	over := s.showSheet || s.showDrawer || s.showCamera || s.showWifi || s.showAlert || s.showCalendar ||
+	over := s.showSheet || s.showDrawer || s.showCamera || s.showWifi || s.showAlert ||
 		s.showWeather || s.showRadar || s.bt.Pairing || s.showDeck || s.redClock || s.showCast || s.addonPage != nil
 	idle := idleScreen()
 	d.mu.Lock()

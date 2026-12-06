@@ -171,7 +171,7 @@ func (d *Display) addonScene(s *scene, now time.Time) {
 		s.bt.Pairing = false
 		s.showWifi, s.qrscan, s.camtest = false, nil, nil
 		s.showSheet, s.showDrawer, s.appsPop = false, false, false
-		s.showCamera, s.showAlert, s.showCalendar = false, false, false
+		s.showCamera, s.showAlert = false, false
 		s.showWeather, s.showRadar, s.showCast, s.showCastAsk = false, false, false, false
 		over := s.callPageUp() || s.ring.any() || s.pin.open || s.setupAsking || s.portal != nil || s.redClockFace() || s.phase != "idle"
 		if over {
@@ -180,7 +180,7 @@ func (d *Display) addonScene(s *scene, now time.Time) {
 		s.addonPage = d.addonPageNow(h, heldID, addonName(heldID))
 		return
 	}
-	over := s.showSheet || s.showDrawer || s.showCamera || s.showWifi || s.showAlert || s.showCalendar ||
+	over := s.showSheet || s.showDrawer || s.showCamera || s.showWifi || s.showAlert ||
 		s.showWeather || s.showRadar || s.bt.Pairing || s.showCast || s.showVideo || s.showVideoAsk || s.setupAsking ||
 		s.portal != nil || s.pin.open || s.ring.any() || s.callPageUp() || s.camtest != nil || s.qrscan != nil ||
 		s.redClockFace() || s.phase != "idle"

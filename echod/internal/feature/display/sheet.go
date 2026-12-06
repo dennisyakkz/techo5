@@ -193,8 +193,6 @@ func categoryRows(sv sheetView) (rows []settingRow, note string) {
 				settingRow{id: "radarsrc", label: tr("radar_source"), sub: tr("automatic_uses_the_nws_in_the_lower_48"), kind: ctlChoice, value: home.RadarSourceOptions()[home.RadarSourceIndex()]},
 			)
 		}
-		// How the calendar looks, on a screen with a calendar page and once it shows a calendar.
-		rows = append(rows, calendarLookRows()...)
 		rows = append(rows,
 			settingRow{label: tr("pop_ups"), kind: ctlHeading},
 			settingRow{id: "camtime", label: tr("camera_time"), sub: tr("how_long_a_camera_opened_here_stays_up"), kind: ctlChoice, value: cameraTimes[cameraTimeIndex()].label},
@@ -836,14 +834,10 @@ func pickerForRaw(id string, sv sheetView) (pickerView, bool) {
 		return pickerView{title: tr("call_screen"), opts: callScreenOptions(), cur: callScreenIndex()}, true
 	case "radarsrc":
 		return pickerView{title: tr("radar_source"), opts: home.RadarSourceOptions(), cur: home.RadarSourceIndex()}, true
-	case "calendars":
-		return calendarsPicker(), true
 	case "calpopwhen":
 		return pickerView{title: tr("pop_up"), opts: popupLeadLabels, cur: popupLeadIndex()}, true
 	case "calpopallday":
 		return pickerView{title: tr("all_day_events"), opts: popupAllDayOpts, cur: popupAllDayIndex()}, true
-	case "calpopcals":
-		return popupCalendarsPicker(), true
 	case "musicstrip":
 		return pickerView{title: tr("now_playing"), opts: stripChoices(), cur: stripIndexShared()}, true
 	case "musiclayout":
@@ -1005,10 +999,6 @@ func (d *Display) choose(id string, i int) {
 		d.chooseCallScreen(i)
 	case "radarsrc":
 		go home.Get().SetRadarSource(i)
-	case "calendars":
-		if toggleCalendar(i) {
-			d.openPicker("calendars") // stays open, for ticking another
-		}
 	case "calpopwhen":
 		if i >= 0 && i < len(popupLeads) {
 			_ = config.Set().Calendar().PopupLead(popupLeads[i])
@@ -1017,10 +1007,6 @@ func (d *Display) choose(id string, i int) {
 	case "calpopallday":
 		_ = config.Set().Calendar().PopupAllDayNever(i == 1)
 		d.popupSettingsChanged()
-	case "calpopcals":
-		if choosePopupCalendar(i) {
-			d.openPicker("calpopcals")
-		}
 	case "wakeword":
 		if models := wake.Lib().Ours(); i < len(models) {
 			id := models[i].ID
@@ -1497,7 +1483,7 @@ func (d *Display) rowTap(id string, p part, opt int) {
 		home.Get().SetSlideshowCountdown(!home.Get().SlideshowCountdown())
 	case "immichfav":
 		home.Get().SetImmichFavorites(!home.Get().ImmichFavorites())
-	case "night", "atnight", "nightstyle", "clock", "clockstyle", "font", "textsize", "skin", "clockpos", "weatherpos", "datecolor", "glancesize", "glancemusic", "camtime", "camfit", "cambands", "camshade", "answertime", "idledim", "callring", "turnstyle", "timerstyle", "radarsrc", "calendars", "calpopwhen", "calpopallday", "calpopcals", "musicstrip", "follow", "awayoff", "slideshow", "photoevery", "screenlang", "newtimer", "sleep", "sunrise",
+	case "night", "atnight", "nightstyle", "clock", "clockstyle", "font", "textsize", "skin", "clockpos", "weatherpos", "datecolor", "glancesize", "glancemusic", "camtime", "camfit", "cambands", "camshade", "answertime", "idledim", "callring", "turnstyle", "timerstyle", "radarsrc", "calpopwhen", "calpopallday", "musicstrip", "follow", "awayoff", "slideshow", "photoevery", "screenlang", "newtimer", "sleep", "sunrise",
 		"timezone", "wakeword", "waketone", "ttsvoice", "quiet", "output", "clocktap", "callscreen", "musiclayout":
 		d.openPicker(id)
 	default:

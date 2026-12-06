@@ -41,8 +41,9 @@ type Supervisor struct {
 	// StopWithin is how long a stopped daemon gives the app to finish after SIGTERM.
 	StopWithin time.Duration
 
-	mu    sync.Mutex
-	state State
+	mu     sync.Mutex
+	state  State
+	starts uint64 // how many times the app was started, so one run is told from the next
 }
 
 const (
@@ -72,6 +73,13 @@ func (s *Supervisor) State() State {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.state
+}
+
+// Starts is how many times the app was started: it changes with each run.
+func (s *Supervisor) Starts() uint64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.starts
 }
 
 func (s *Supervisor) setState(st State) {
@@ -158,6 +166,10 @@ func (s *Supervisor) runOnce(ctx context.Context, rolledBack string) int {
 	if err := os.MkdirAll(f.Data(), 0o700); err != nil {
 		slog.Warn("app: no data directory", "err", err)
 	}
+	if err := os.MkdirAll(f.Share(), 0o755); err != nil {
+		slog.Warn("app: no share directory", "err", err)
+	}
+	_ = os.Chmod(f.Share(), 0o755)
 	_ = os.Remove(f.Socket) // the app listens afresh; one left by the run before is dead
 	if dir := filepath.Dir(f.Socket); dir != "" {
 		_ = os.MkdirAll(dir, 0o755)
@@ -173,6 +185,7 @@ func (s *Supervisor) runOnce(ctx context.Context, rolledBack string) int {
 		"TECHO5_APP_PROTOCOL="+strconv.Itoa(Protocol),
 		"TECHO5_APP_SOCKET="+f.Socket,
 		"TECHO5_APP_DATA="+f.Data(),
+		"TECHO5_APP_SHARE="+f.Share(),
 		"TECHO5_APP_NEW="+f.New(),
 		"TECHO5_OS_VERSION="+s.OSVersion,
 		"HOME="+f.Data(),
@@ -185,6 +198,9 @@ func (s *Supervisor) runOnce(ctx context.Context, rolledBack string) int {
 		slog.Warn("app: would not start", "err", err)
 		return -1
 	}
+	s.mu.Lock()
+	s.starts++
+	s.mu.Unlock()
 	s.setState(Running)
 	slog.Info("app: started", "pid", cmd.Process.Pid)
 

@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "app": "Buddyplan",
+  "updated_at": "2026-12-06T14:03:00+01:00",
+  "synced_at": "2026-12-06T14:02:41+01:00",
+  "offline": false,
+  "days": [
+    {
+      "date": "2026-12-06",
+      "tasks": [
+        {"id": "17", "title": "Vaatwasser uitruimen", "state": "open", "icon": "kitchen", "color": "#4E9A8B", "person": null},
+        {"id": "23", "title": "Kamer opruimen", "state": "waiting", "icon": "bed", "color": "#E07A5F", "person": null}
+      ],
+      "agenda": [
+        {"title": "Voetbal thuis tegen FC Club JO15-2", "start": "10:30", "end": "12:00", "person": "Person A", "color": "#3D5A80"},
+        {"title": "Verjaardag oma", "start": null, "end": null, "person": "Person B", "color": null}
+      ]
+    },
+    {"date": "2026-12-07", "tasks": [], "agenda": [{"title": "Late shift", "start": "22:00", "end": "06:00", "person": null, "color": null}], "future_field": true}
+  ],
+  "another_new_field": {"x": 1}
+}

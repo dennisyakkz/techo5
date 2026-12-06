@@ -408,29 +408,6 @@ type Display struct {
 	// and let go once it has closed (askedUp).
 	askedNight bool
 
-	// The calendar page (render_calendar.go): up until calUntil, on calMonth, as calDay's list when
-	// that is set, or the coming days' agenda when calAgenda is, with calDetail's window open over it
-	// when that is.
-	calUntil  time.Time
-	calMonth  time.Time
-	calDay    time.Time
-	calAgenda bool
-	calDetail *hass.Event
-	calScroll int // the day's list or the agenda, scrolled this many rows; the day's hours, this many hours
-	// calPagedFrom is where the finger that last turned a page of it came down, and calPagedAt when its
-	// last notch was: that finger's further notches turn no more (calendarGesture).
-	calPagedFrom image.Point
-	calPagedAt   time.Time
-	calKept      int // the agenda's scroll while one of its days is open, for Done to return to
-	// calWeek is the week view, of the week holding calDay; calFromWeek is a day opened from it, which its
-	// Done goes back to.
-	calWeek, calFromWeek bool
-	// calChips is the list of every calendar open over the month, from its chips' "+N".
-	calChips bool
-
-	// lookEnts are the calendar's look in Home Assistant (calendar_look.go), in lookSwitches' order.
-	lookEnts []esphome.Entity
-
 	// nextUp is the clock's next-up card as last worked out (render_nextup.go), by the frame loop alone.
 	nextUp nextUpKept
 
@@ -614,15 +591,14 @@ func build() *Display {
 	d.fontSel, d.fontOpts = fontSelect(d)
 	fonts.Changed.Listen(func(struct{}) { d.syncFonts(); d.wake() })
 	d.textSizeSel = textSizeSelect(d)
-	setup.SetScreen(&setup.ScreenChoices{Todo: true, Styles: clockStyleOptions(), Current: clockStyleIndex, Choose: d.setClockStyle,
+	setup.SetScreen(&setup.ScreenChoices{Styles: clockStyleOptions(), Current: clockStyleIndex, Choose: d.setClockStyle,
 		Fonts: fonts.Names, FontNow: fontIndex, ChooseFont: d.setFont,
 		OwnFonts: ownFonts, AddFont: d.addOwnFont, RemoveFont: d.removeOwnFont, MaxFont: fonts.MaxOwnFile,
 		Taps: clockTapOptions(), TapNow: clockTapIndex, ChooseTap: func(i int) { setClockTap(d.clockTap, i) }, Places: maxWorld,
 		Swipe: func(on bool) { setStyleSwipe(d.styleSwipeSw, on) }, VolumeSwipe: func(on bool) { setVolumeSwipe(d.volumeSwipeSw, on) },
 		IgnoreRoomLights: d.setRoomLightsIgnored, GlowNow: d.glowSetting, SetGlow: func(v int) { d.setGlow(v, false) },
 		ShowMicOffHere: func() bool { return muteLightSaysIt() }, ShowMicOff: func(on bool) { setMicOffPillSaved(d.micOffSw, on, d.wake) },
-		Calendar: d.lookChoices(),
-		Themes:   &setup.ThemeChoices{LightNow: lightThemeShown, Changed: d.themesChanged, Auto: hasLightSensor()}})
+		Themes: &setup.ThemeChoices{LightNow: lightThemeShown, Changed: d.themesChanged, Auto: hasLightSensor()}})
 	d.camTime = cameraTimeSelect()
 	cameraFitSel, cameraBandsSel, cameraShadeSel = cameraFitSelect(), cameraBandsSelect(), cameraShadeSelect()
 	d.answerTime = answerTimeSelect()
@@ -652,7 +628,6 @@ func build() *Display {
 	d.warmthSw = nightWarmthSwitch(d)
 	d.liftSw = adaptiveBacklightSwitch(d)
 	d.buildPopupEntities()
-	d.buildLookEntities()
 	d.atNight = atNightSelect(d)
 	d.nightMode = nightModeSwitch(d)
 	d.glowLevel = glowNumber(d)
@@ -756,7 +731,7 @@ func (d *Display) Name() string { return "screen" }
 // screen. Only then does it need its fast frames.
 func turnShown(s scene) bool {
 	return s.eq != nil && !s.callPageUp() && !s.ring.any() && !s.setupAsking && !s.bt.Pairing &&
-		!s.showWifi && !s.showSheet && !s.showCamera && !s.showAlert && !s.showCalendar && !s.showRadar &&
+		!s.showWifi && !s.showSheet && !s.showCamera && !s.showAlert && !s.showRadar &&
 		!s.showWeather && !s.showDash && !s.showDeck
 }
 
@@ -773,8 +748,8 @@ func (d *Display) skinSel() *esphome.Select { return d.skinSl }
 func (d *Display) clockTapSel() *esphome.Select { return d.clockTap }
 
 func (d *Display) Entities() []esphome.Entity {
-	ents := append([]esphome.Entity{d.light, d.power, d.roomSw, d.auto, d.clock, d.clockStyleSel, d.clockPos, d.dateCol, d.weatherPos, d.glanceSz, d.glanceMus, d.camTime, cameraFitSel, cameraBandsSel, cameraShadeSel, d.answerTime, d.turnStyle, d.timerStyle, d.skinSl, d.callBtn, d.saverBtn, d.saverHideBtn, d.callScreenSel, d.weatherFx, d.warmthSw, d.lang, d.strip, d.themeSel, d.lightThemeSel, d.themeModeSel, d.nightHours, d.nightStart, d.nightEnd, d.weekendStart, d.weekendEnd, d.nightMode, d.atNight, d.nightStyle, d.glowLevel, d.dimmestNum, d.idleDimSel, d.dimBtn, d.dimSensor,
-		d.pop.on, d.pop.lead, d.pop.chime, d.pop.allDay, d.pop.shown, d.pop.popping, d.clockTap, d.styleSwipeSw, d.volumeSwipeSw, d.nightTapSw, d.nightInfoSw, d.fontSel, d.textSizeSel}, d.lookEnts...)
+	ents := []esphome.Entity{d.light, d.power, d.roomSw, d.auto, d.clock, d.clockStyleSel, d.clockPos, d.dateCol, d.weatherPos, d.glanceSz, d.glanceMus, d.camTime, cameraFitSel, cameraBandsSel, cameraShadeSel, d.answerTime, d.turnStyle, d.timerStyle, d.skinSl, d.callBtn, d.saverBtn, d.saverHideBtn, d.callScreenSel, d.weatherFx, d.warmthSw, d.lang, d.strip, d.themeSel, d.lightThemeSel, d.themeModeSel, d.nightHours, d.nightStart, d.nightEnd, d.weekendStart, d.weekendEnd, d.nightMode, d.atNight, d.nightStyle, d.glowLevel, d.dimmestNum, d.idleDimSel, d.dimBtn, d.dimSensor,
+		d.pop.on, d.pop.lead, d.pop.chime, d.pop.allDay, d.clockTap, d.styleSwipeSw, d.volumeSwipeSw, d.nightTapSw, d.nightInfoSw, d.fontSel, d.textSizeSel}
 	if !screen.CanTint {
 		// Night warmth tints the frame on its way to the panel, which a tablet's screen does not take.
 		ents = slices.DeleteFunc(ents, func(e esphome.Entity) bool { return e == esphome.Entity(d.warmthSw) })
@@ -840,7 +815,6 @@ func (d *Display) Restore(c config.Config) {
 	d.warmthSw.Set(c.Screen.NightWarm)
 	d.liftSw.Set(c.Screen.AdaptiveBacklight)
 	d.popupSettingsChanged()
-	d.lookChanged()
 	d.glowLevel.Set(float32(d.glowSetting()))
 	d.dimmestNum.Set(float32(dimmestSetting()))
 	d.restoreLightOff(c.Alarms.HeldDark, time.Now())
@@ -1098,7 +1072,6 @@ func (d *Display) changed(s voice.State) {
 		// holding the now-playing page.
 		if aboutGoingHome(s.Heard) {
 			d.weatherArmed, d.weatherUntil = false, time.Time{}
-			d.calUntil, d.calDetail = time.Time{}, nil
 			d.closeAlert()
 			d.sheet, d.quiet = false, true
 			d.dash, d.deckUp = false, false
@@ -1130,7 +1103,7 @@ func (d *Display) showPage(page string) bool {
 		d.wake()
 		return true
 	case "calendar":
-		return d.OpenCalendar()
+		return d.openAppAgenda()
 	}
 	if _, ok := customByID(page); ok {
 		return d.openCustom(page)
@@ -1291,10 +1264,8 @@ func (d *Display) gesture(g touch.Gesture) {
 	dashAtNight := glowing && !holding && d.dash && d.dashNight && d.dashShowing
 	// So is a page Home Assistant asked for at night (askedAtNight): the forecast's Radar button and a
 	// tap to put it away, at the night light's level. Only its taps: a swipe still opens nothing over
-	// the night and a long press still lifts the night light. The calendar takes every finger, as by
-	// day (calendarUp, which this holds mu for).
-	calUp := time.Now().Before(d.calUntil) && pageIdle(d.view.Phase)
-	askedAtNight := glowing && !holding && d.askedUp(time.Now()) && (g.Kind == touch.Tap || calUp)
+	// the night and a long press still lifts the night light.
+	askedAtNight := glowing && !holding && d.askedUp(time.Now()) && g.Kind == touch.Tap
 	d.mu.Unlock()
 	if glowing && !dashAtNight && !askedAtNight {
 		if g.Kind == touch.Tap {
@@ -1711,11 +1682,6 @@ func (d *Display) gesture(g touch.Gesture) {
 		d.wake()
 		return
 	}
-	if d.calendarUp() {
-		d.calendarGesture(g)
-		d.wake()
-		return
-	}
 	// Now Playing's bar to seek on, where it is one: a finger on it is its, not a play or a pause.
 	if d.seekGesture(g) {
 		return
@@ -1785,21 +1751,10 @@ func (d *Display) gesture(g touch.Gesture) {
 			slog.Info("screen: timers by touch")
 			return
 		}
-		// The date under the clock opens the calendar, once this device shows one.
-		if idle && !weatherUp && !overButtons && d.r != nil && d.r.dateTapped(image.Pt(g.X, g.Y)) && d.OpenCalendar() {
-			slog.Info("screen: calendar by touch")
-			return
-		}
-		// The clock's next-up card opens the calendar on its event's day.
-		if idle && !weatherUp && !overButtons && d.r != nil {
-			if day, ok := d.r.nextCardTapped(image.Pt(g.X, g.Y)); ok && d.OpenCalendarDay(day) {
-				slog.Info("screen: calendar by touch, from the next event")
-				return
-			}
-		}
-		// The Dashboard's next events open the agenda: the coming days' events as one list.
-		if idle && !weatherUp && !overButtons && d.r != nil && d.r.nextTapped(image.Pt(g.X, g.Y)) && d.OpenAgenda() {
-			slog.Info("screen: agenda by touch")
+		// The date under the clock, the next-up card and the Dashboard style's agenda and tasks open the
+		// app, whose they are (appagenda.go).
+		if idle && !weatherUp && !overButtons && d.r != nil && d.r.agendaTapped(image.Pt(g.X, g.Y)) && d.openAppAgenda() {
+			slog.Info("screen: the app by touch, from its agenda")
 			return
 		}
 		// A short swipe from the top edge that never made a notch arrives as a tap; it must not
@@ -2211,8 +2166,7 @@ func (d *Display) showSheet(on bool) {
 func (d *Display) ShowWeather(radar bool) {
 	d.mu.Lock()
 	d.weatherUntil, d.radar, d.sheet = time.Now().Add(weatherShow), radar, false
-	d.calUntil, d.calDetail = time.Time{}, nil // the forecast comes up over the calendar, not under it
-	d.closeAlert()                             // and over an alert
+	d.closeAlert() // the forecast comes up over an alert
 	d.mu.Unlock()
 	d.wake()
 }
@@ -2809,9 +2763,6 @@ func (d *Display) Start(context.Context) error {
 	tessera.SetPanelSize(w, h)
 	addonhost.SetScreenSize(w, h) // what hello tells an add-on
 	d.addonStart()
-	// The calendar's two switches that go by the panel's size are shown for this one from now on.
-	panelWide.Store(wideScreen(w, h))
-	d.lookChanged()
 	if d.glowLevel != nil {
 		d.glowLevel.Set(float32(d.glowSetting()))
 	}
@@ -2863,7 +2814,6 @@ func (d *Display) Run(ctx context.Context) error {
 		<-btDone
 	}()
 	go d.settle(ctx)
-	go d.watchCalendarLists(ctx)
 	defer func() {
 		if d.boost.on {
 			d.boost.set(false)
@@ -3269,9 +3219,6 @@ func (d *Display) frame() (next time.Duration) {
 		d.callees = s.callees
 		d.mu.Unlock()
 	}
-	if s.showDrawer && s.drawerTab == drawerTodo {
-		s.todo = todoSections()
-	}
 	if (s.showDrawer && s.drawerTab == drawerRadio) || wants {
 		s.radio = home.Get().Radio()
 		if s.radio.Followed {
@@ -3343,7 +3290,7 @@ func (d *Display) frame() (next time.Duration) {
 	s.weather = home.Get().Weather()
 	s.style = styleFactsFor(clockStyle(), now)
 	s.style.named = d.styleName(now)
-	d.calendarScene(&s, now)
+	d.agendaScene(&s, now)
 	d.alertScene(&s, now)
 	d.mu.Lock()
 	s.showWeather = (s.phase == "idle" || s.phase == "lingering") && now.Before(d.weatherUntil)
@@ -3374,7 +3321,7 @@ func (d *Display) frame() (next time.Duration) {
 	// screensaver.
 	d.dashScene(&s, s.showSheet || ring.any() || s.callPageUp() || s.showCast)
 	boring := s.phase == "idle" && !s.callPageUp() && !ring.any() && !s.bt.Pairing &&
-		!s.showWifi && !s.showSheet && !s.showCamera && !s.showRadar && !s.showWeather && !s.showCalendar && !s.showAlert && !s.nowPlaying &&
+		!s.showWifi && !s.showSheet && !s.showCamera && !s.showRadar && !s.showWeather && !s.showAlert && !s.nowPlaying &&
 		!s.showDash && !s.showCast && !s.showDeck && s.custom.name == "" && s.addonPage == nil
 	// A browser waiting to be let in is a page of its own, over whatever is on the screen: asking for
 	// the setup page is done from the settings screen, so the answer has to reach somebody who is
@@ -3501,7 +3448,7 @@ func (d *Display) frame() (next time.Duration) {
 
 	// The Call button is on the clock itself and only there: on any other page a tap where it would be
 	// still does what that page does.
-	s.callButton = callButton.Load() && hasMicrophone() && s.call.Phase == phone.Idle && s.phase == "idle" && !s.nowPlaying && !s.strip && !s.showWeather && !s.showCalendar && !s.showDeck && s.custom.name == "" && s.addonPage == nil &&
+	s.callButton = callButton.Load() && hasMicrophone() && s.call.Phase == phone.Idle && s.phase == "idle" && !s.nowPlaying && !s.strip && !s.showWeather && !s.showDeck && s.custom.name == "" && s.addonPage == nil &&
 		s.sunrise == 0 && s.slideshowScreensaver == nil && !s.showDrawer && !s.showSheet
 	d.mu.Lock()
 	d.callShown = s.callButton

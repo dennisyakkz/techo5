@@ -25,8 +25,8 @@ project started on:
   control on the view — and of the Show's own camera, and
   a swipe-down settings screen with its categories down the left (Display, Sound, Alarms,
   Connections, Privacy, General) and each one's settings on a card beside them, a drawer in from the
-  right edge with Cameras and Radio (and, once lists are chosen, a To-do tab with Home Assistant's to-do and
-  shopping lists, on the Show, the Skylight and the Panel), and Wi-Fi setup with an on-screen keyboard. A first-run card
+  right edge with Cameras and Radio, the agenda and tasks of the app on the device on the clock
+  ([setup.md](setup.md#agenda-and-tasks)), and Wi-Fi setup with an on-screen keyboard. A first-run card
   shows once.
 
   What each touch and swipe on a Show's clock does:

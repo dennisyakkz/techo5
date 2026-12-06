@@ -30,25 +30,3 @@ func TestSettingsLanguageInvalidatesBothCaches(t *testing.T) {
 		previousShell = bytes.Clone(r.shell.Pix)
 	}
 }
-
-func TestCalendarSelectedSegmentIsIndependentOfLanguage(t *testing.T) {
-	config.Use(filepath.Join(t.TempDir(), "state.json"))
-	t.Cleanup(func() { _ = config.Set().Screen().Language("") })
-	for _, lang := range []string{"en", "ja", "de"} {
-		if err := config.Set().Screen().Language(lang); err != nil {
-			t.Fatal(err)
-		}
-		for _, selected := range []calHitKind{calViewDay, calViewWeek, calMonthView} {
-			r := testRenderer()
-			r.calSegmented(selected, r.w-r.margin, true)
-			if len(r.calHits) != 2 {
-				t.Fatalf("%s: got %d active segments", lang, len(r.calHits))
-			}
-			for _, hit := range r.calHits {
-				if hit.kind == selected {
-					t.Fatalf("%s: selected segment is clickable", lang)
-				}
-			}
-		}
-	}
-}

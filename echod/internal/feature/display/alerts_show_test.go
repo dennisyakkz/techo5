@@ -69,7 +69,7 @@ func TestTheAlertPagesButtonsSitOnTheirButtons(t *testing.T) {
 		b    image.Rectangle
 	}{{"chevron-left", r.alertPrevButton()}, {"chevron-right", r.alertNextButton()}} {
 		labelOnButtonWithin(t, "alert "+c.icon, c.b, 1,
-			func(rr *renderer) { rr.calIconButtonAt(c.b, c.icon) },
+			func(rr *renderer) { rr.iconButtonAt(c.b, c.icon) },
 			func(rr *renderer) { rr.buttonFace(c.b, float64(c.b.Dy())/2, btnSecondary) })
 	}
 	b := r.alertCloseButton()

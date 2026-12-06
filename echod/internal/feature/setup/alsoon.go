@@ -28,15 +28,14 @@ import (
 // until it is turned on, and the row would offer nothing otherwise.
 
 // alsoOnCards are the cards with settings that can be shared, by the form's what, each with the settings
-// of the list it holds. The calendar's look is its switches (alsoOnIDs).
+// of the list it holds.
 var alsoOnCards = map[string][]string{
 	"speaker":     {"night_volume", "louder_speech"},
 	"alarm_prefs": {"alarm_sound", "alarm_snooze_length"},
 	"screen": {"screen_clock_style", "screen_font", "screen_clock_style_swipe", "screen_volume_swipe",
 		"screen_clock_tap", "screen_ignores_room_lights", "screen_night_light_level", "slideshow_weather_art",
 		"slideshow_screensaver_overlay", "slideshow_screensaver_position"},
-	"dashpanel":     {"screen_dashboard_idle", "screen_dashboard_handle", "screen_dashboard_return", "screen_dashboard_tiles", "screen_dashboard_layout"},
-	"calendar-look": nil,
+	"dashpanel": {"screen_dashboard_idle", "screen_dashboard_handle", "screen_dashboard_return", "screen_dashboard_tiles", "screen_dashboard_layout"},
 }
 
 // alsoOnFor is how long what a save sent is said on its card.
@@ -51,13 +50,6 @@ func alsoOnIDs(what string) []string {
 	ids, ok := alsoOnCards[what]
 	if !ok {
 		return nil
-	}
-	if what == "calendar-look" {
-		if s := screen.Load(); s != nil {
-			for _, c := range s.Calendar {
-				ids = append(ids, "calendar_"+c.Key)
-			}
-		}
 	}
 	var out []string
 	for _, id := range ids {

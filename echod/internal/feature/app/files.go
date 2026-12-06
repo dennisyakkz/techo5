@@ -13,7 +13,11 @@ import (
 
 // Protocol is the version of docs/app-screen-protocol.md this daemon speaks. It goes up only with a
 // change to that document an app could notice.
-const Protocol = 1
+const Protocol = 2
+
+// OldestProtocol is the oldest version the daemon still speaks: an app that refuses Protocol's hello is
+// greeted again with each older one down to this.
+const OldestProtocol = 1
 
 // RestartCode is the exit code with which an app says it has put a newer version of itself at
 // Files.New and wants it started in its place.
@@ -46,6 +50,13 @@ func (f Files) Bad() string { return filepath.Join(f.Dir, "bin", "app.bad") }
 
 // Data is the app's own directory, for its settings and whatever it keeps between runs.
 func (f Files) Data() string { return filepath.Join(f.Dir, "data") }
+
+// Share is what the app publishes for the daemon to read, the glance file in it: only the app writes
+// there, and the daemon only reads.
+func (f Files) Share() string { return filepath.Join(f.Dir, "share") }
+
+// Glance is the app's glance file, for the home screen's agenda and tasks.
+func (f Files) Glance() string { return filepath.Join(f.Share(), "glance.json") }
 
 // Log is where what the app writes to its standard output and error goes; Log+".1" is the one before.
 func (f Files) Log() string { return filepath.Join(f.Dir, "app.log") }

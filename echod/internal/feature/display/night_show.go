@@ -3,7 +3,6 @@
 package display
 
 import (
-	"errors"
 	"log/slog"
 	"sync/atomic"
 	"time"
@@ -11,17 +10,11 @@ import (
 	esphome "github.com/ygelfand/go-esphome-device"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
-	"github.com/HuskerMinion/techo5/echod/internal/feature/home"
 	"github.com/HuskerMinion/techo5/echod/internal/hardware/screen"
 )
 
 // The Show's own parts of the night (night_select.go has what the Spot shares): its actions, the pages
 // Home Assistant puts up over the night, and the night light's scale on its panels.
-
-// errNoCalendarAccess is calendar_show's answer when the device has no way to read the calendars it
-// shows: the calendar is read from Home Assistant with the token given on the setup page (or with the
-// home_assistant action), which the ESPHome connection alone doesn't give.
-var errNoCalendarAccess = errors.New("calendar: no Home Assistant token to read the calendars with; give the device one on its setup page or with the home_assistant action")
 
 // nightHoursSet is the night hours set; empty is no night.
 func nightHoursSet() string { return config.Get().Screen.Night }
@@ -31,7 +24,7 @@ const nightNever = ""
 
 // Actions: screen_night_hours sets the night to any start and end, "19:00" and "09:30"; both empty is
 // no night. screen_weekend_night_hours sets the weekend's the same way; both empty is the same as every
-// other night. The rest put a page up from an automation: the calendar, the forecast, the rain map.
+// other night.
 func (d *Display) Actions() []*esphome.Action {
 	return []*esphome.Action{{
 		Name: "screen_night_hours",
@@ -42,33 +35,6 @@ func (d *Display) Actions() []*esphome.Action {
 		Args: []esphome.Arg{{Name: "start", Type: esphome.ArgString}, {Name: "end", Type: esphome.ArgString}},
 		Run: func(c esphome.Call) (any, error) {
 			return nil, d.setWeekendNightHours(c.String("start"), c.String("end"))
-		},
-	}, {
-		Name: "calendar_popup_sources",
-		Args: []esphome.Arg{{Name: "calendars", Type: esphome.ArgString}},
-		Run:  func(c esphome.Call) (any, error) { return nil, setPopupCalendars(c.String("calendars")) },
-	}, {
-		Name: "calendar_show",
-		Run: func(esphome.Call) (any, error) {
-			if !d.OpenCalendar() {
-				return nil, errors.New("calendar: this device shows no calendar; choose one with calendar_sources")
-			}
-			d.askedAtNight(time.Now())
-			// The page is up and says why it is empty; Home Assistant hears it too (techo5#791).
-			if !home.Get().CalendarReadable() {
-				slog.Warn("calendar: shown with no Home Assistant token to read its calendars")
-				return nil, errNoCalendarAccess
-			}
-			return nil, nil
-		},
-	}, {
-		Name: "todo_show",
-		Run: func(esphome.Call) (any, error) {
-			if !d.OpenTodo() {
-				return nil, errors.New("todo: this device shows no to-do list; choose one with todo_lists")
-			}
-			d.askedAtNight(time.Now())
-			return nil, nil
 		},
 	}}
 }
@@ -103,14 +69,14 @@ func (d *Display) askedAtNight(now time.Time) {
 }
 
 // askedUp is whether a page Home Assistant asked for at night is still up: the hold lasts while the
-// page does, the Radar button or a tap on the calendar keeping it up keeping the hold too, and ends
+// page does, the Radar button keeping it up keeping the hold too, and ends
 // the first time the page is found closed, so a page put up later is not held for it. Called with
 // d.mu held.
 func (d *Display) askedUp(now time.Time) bool {
 	if !d.askedNight {
 		return false
 	}
-	if now.Before(d.weatherUntil) || now.Before(d.calUntil) || (d.drawer && d.drawerTab == drawerTodo) {
+	if now.Before(d.weatherUntil) {
 		return true
 	}
 	d.askedNight = false

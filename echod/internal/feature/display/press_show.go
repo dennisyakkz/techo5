@@ -49,7 +49,7 @@ func (r *renderer) pressClock(s scene) {
 		r.weatherMu.Lock()
 		b = r.timersAt
 		r.weatherMu.Unlock()
-	case !calendarsShown():
+	case s.agendaApp == "":
 	case r.dateTapped(at):
 		r.weatherMu.Lock()
 		b = r.dateAt
@@ -75,33 +75,6 @@ func (r *renderer) pressClock(s scene) {
 func (r *renderer) nextCardAtPoint(p image.Point) bool {
 	_, ok := r.nextCardTapped(p)
 	return ok
-}
-
-// pressCalendar shows the press on what of the calendar a tap at the finger lands on (calendarHit): a
-// day, an event, a chip, a view of the switch. Its buttons show their own (buttonFace). Not the page
-// round an open window, a tap on which only closes it, nor the window's own ground.
-func (r *renderer) pressCalendar() {
-	if !r.press.on || r.press.shown {
-		return
-	}
-	h, ok := r.calendarHit(r.press.at)
-	if !ok {
-		return
-	}
-	switch h.kind {
-	case calNone, calOutside, calInside:
-		return
-	case calChipsDone:
-		if h.r == r.dst.Rect {
-			return // a tap beside the list of calendars, which only puts it away
-		}
-	case calViewDay, calViewWeek, calMonthView:
-		// A view of the switch, drawn inside its hit (calSegmented).
-		in := h.r.Inset(r.s(6))
-		r.pressOver(in, float64(in.Dy())/2, cream)
-		return
-	}
-	r.pressOver(h.r, r.sf(10), cream)
 }
 
 // pressPart is the part of a sheet drawn as zones over card that the finger is on, found as the

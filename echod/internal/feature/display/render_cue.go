@@ -39,7 +39,7 @@ func cueOver(s scene) (light, words bool) {
 		return !s.ring.any(), !s.ring.any()
 	}
 	if s.call.Phase != phone.Idle || s.ring.any() || s.pin.open || s.setupAsking || s.showVideoAsk || s.bt.Pairing ||
-		s.showWifi || s.showSheet || s.showCamera || s.showDrawer || s.showAlert || s.showCalendar || s.showRadar ||
+		s.showWifi || s.showSheet || s.showCamera || s.showDrawer || s.showAlert || s.showRadar ||
 		s.showWeather || s.announceRecording {
 		return false, false
 	}

@@ -30,7 +30,7 @@ type nextUpKept struct {
 // card is nextUpFor, worked out again only when its key has changed.
 func (k *nextUpKept) card(style string, now time.Time) *nextUpCard {
 	c := config.Get().Calendar
-	key := fmt.Sprint(style, now.Unix()/60, home.Get().CalendarVersion(), c.NoNextUp, c.NextUpWithin, c.NoCountdowns, c.Sources, c.Hidden)
+	key := fmt.Sprint(style, now.Unix()/60, home.Get().CalendarVersion(), c.NoNextUp, c.NextUpWithin, c.NoCountdowns)
 	if key != k.key {
 		k.key, k.kept = key, nextUpFor(style, now)
 	}
@@ -40,20 +40,24 @@ func (k *nextUpKept) card(style string, now time.Time) *nextUpCard {
 // nextUpFor is the card for now in the clock style shown, or nil for none.
 func nextUpFor(style string, now time.Time) *nextUpCard {
 	c := config.Get().Calendar
-	if c.NoNextUp || len(c.Sources) == 0 || style == styleDashboard || style == styleAgenda {
+	if c.NoNextUp || style == styleDashboard || style == styleAgenda {
 		return nil
 	}
-	events, _ := agendaEvents(now)
-	card, ok := pickNextUpWithin(visibleEvents(events, hiddenHere(c)), now, c.NextUpWithin)
+	events, ok := agendaEvents(now)
+	if !ok {
+		return nil
+	}
+	card, ok := pickNextUpWithin(events, now, c.NextUpWithin)
 	if !ok {
 		return nil
 	}
 	if c.NoCountdowns {
 		card.big = nil
 	}
-	card.color = calendarColor(c.Sources, card.ev.Calendar)
+	order := home.Get().CalendarSources()
+	card.color = calendarColor(order, card.ev.Calendar)
 	if card.big != nil {
-		card.bigColor = calendarColor(c.Sources, card.big.Calendar)
+		card.bigColor = calendarColor(order, card.big.Calendar)
 	}
 	return &card
 }

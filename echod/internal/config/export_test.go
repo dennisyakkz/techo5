@@ -113,15 +113,14 @@ func TestNoPasswordInAnAddressLeaves(t *testing.T) {
 	}
 }
 
-func TestCalendarAndCameraAddressesStay(t *testing.T) {
+func TestCameraAddressesStay(t *testing.T) {
 	c := Defaults()
-	c.Calendar.Links = []CalendarLink{{ID: "a", Name: "Home", URL: "https://p01-caldav.example/private/abc"}}
 	c.TalkBack.Cameras = map[string]string{"camera.porch": "rtsp://192.0.2.9/porch"}
 	file, err := Export(c, "test", "v0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range []string{"private/abc", "rtsp://192.0.2.9/porch"} {
+	for _, s := range []string{"rtsp://192.0.2.9/porch"} {
 		if strings.Contains(string(file), s) {
 			t.Errorf("%s left the device", s)
 		}
@@ -382,17 +381,16 @@ func TestServerChangesAreShown(t *testing.T) {
 	}
 }
 
-// Calendar links and paired computers only the file's device has are named for entering again.
+// Paired computers only the file's device has are named for entering again.
 func TestWhatOnlyTheOtherDeviceHasIsNamed(t *testing.T) {
 	theirs := Defaults()
-	theirs.Calendar.Links = []CalendarLink{{ID: "c1", Name: "School", URL: "https://example.com/private"}}
 	theirs.Deck.Computers = []DeckComputer{{Name: "Desk PC", Addr: "192.0.2.40", Key: "k"}}
 	file, _ := Export(theirs, "m", "v0")
 	r, err := Restored(Defaults(), file, "m")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"calendar link School", "paired computer Desk PC"} {
+	for _, want := range []string{"paired computer Desk PC"} {
 		if !slices.Contains(r.Reenter, want) {
 			t.Errorf("reenter %v, want %q", r.Reenter, want)
 		}
@@ -528,22 +526,6 @@ func TestARestoreKeepsWhereRepliesPlay(t *testing.T) {
 	}
 	if got := r.Config.Brain.ReplyPlayer; got != "" {
 		t.Errorf("a restore set the reply player to %q", got)
-	}
-}
-
-// The to-do lists a device shows are its own: a restore keeps them.
-func TestARestoreKeepsTheToDoLists(t *testing.T) {
-	here := Defaults()
-	here.Todo.Lists = []string{"todo.chores"}
-	from := Defaults()
-	from.Todo.Lists = []string{"todo.shopping_list"}
-	file, _ := Export(from, "m", "v0")
-	r, err := Restored(here, file, "m")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := r.Config.Todo.Lists; len(got) != 1 || got[0] != "todo.chores" {
-		t.Errorf("a restore changed the to-do lists to %v", got)
 	}
 }
 

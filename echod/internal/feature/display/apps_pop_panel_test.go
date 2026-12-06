@@ -116,14 +116,13 @@ func TestTheAppsListKeepsItsFingersWhileAFrameIsDrawn(t *testing.T) {
 // on the screen, and a tap there is the page's.
 func TestTheAppsListHasNoFingersUnderAPage(t *testing.T) {
 	for name, s := range map[string]scene{
-		"calendar": {showCalendar: true},
-		"weather":  {showWeather: true},
+		"weather": {showWeather: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			d, _ := appsListFor(t)
 			d.r.draw(appsListScene(styleDashboard))
 			page := appsListScene(styleDashboard)
-			page.showCalendar, page.showWeather = s.showCalendar, s.showWeather
+			page.showWeather = s.showWeather
 			d.r.draw(page)
 			if d.r.appsDrawn.Load() {
 				t.Errorf("the %s page was drawn in the list's place and the list kept the fingers", name)

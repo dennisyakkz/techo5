@@ -15,25 +15,6 @@ import (
 	"github.com/HuskerMinion/techo5/echod/internal/lib/hass"
 )
 
-// The Coming up list's rows grow with the words, so words drawn larger keep their room.
-func TestAgendaRowsGrowWithTheText(t *testing.T) {
-	config.Use(filepath.Join(t.TempDir(), "state.json"))
-	_ = config.Set().Calendar().Sources(lookOrder)
-	t.Cleanup(func() { config.Use(filepath.Join(t.TempDir(), "state.json")) }) // the size chosen here is not the next test's
-	rowsAt := func(size int) int {
-		_ = config.Set().Screen().TextSize(size)
-		r := newRenderer(image.NewRGBA(image.Rect(0, 0, skylightWide, skylightHigh)))
-		v := lookView()
-		v.agenda = true
-		r.draw(scene{now: lookNow, phase: "idle", showCalendar: true, cal: v})
-		return r.calendarAgendaStep()
-	}
-	usual, large := rowsAt(100), rowsAt(125)
-	if large >= usual {
-		t.Errorf("a page holds %d rows at 125%% and %d at 100%%: the rows did not grow", large, usual)
-	}
-}
-
 // With SHOW_PREVIEW set, the main screens at the large text sizes, on every panel: the calendar's
 // pages, the clock with and without its next-up card, the weather, now playing and the Display
 // settings, as wall-<size>-<screen>-<panel>.png.
@@ -44,7 +25,6 @@ func TestWallTextPreviews(t *testing.T) {
 	}
 	previewFont(t)
 	config.Use(filepath.Join(t.TempDir(), "state.json"))
-	_ = config.Set().Calendar().Sources(lookOrder)
 	t.Cleanup(func() { config.Use(filepath.Join(t.TempDir(), "state.json")) }) // the size chosen here is not the next test's
 	at := lookNow
 	var week []hass.Day
@@ -56,7 +36,6 @@ func TestWallTextPreviews(t *testing.T) {
 	for _, size := range []int{125, 150} {
 		_ = config.Set().Screen().TextSize(size)
 		scenes := calendarScenes()
-		scenes["calendar-month-many"] = reviewScenes()["calendar-month-many"]
 		scenes["clock"] = scene{now: at, phase: "idle", weather: hassSunny()}
 		scenes["clock-next-up-long"] = scene{now: at, phase: "idle", weather: hassSunny(), nextUp: long}
 		scenes["weather"] = scene{now: at, phase: "idle", weather: home.Weather{Condition: "lightning-rainy", Temp: "68°"}, forecast: week, showWeather: true}

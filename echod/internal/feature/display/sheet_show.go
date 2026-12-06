@@ -149,12 +149,12 @@ func devicePicker(id string, sv sheetView) (pickerView, bool) {
 		}
 		return p, len(p.opts) > 0
 	}
-	return lookPicker(id)
+	return pickerView{}, false
 }
 
 // deviceChoose puts a choice from one of the Show's own lists in force.
 func (d *Display) deviceChoose(id string, i int) {
-	if d.appsChoose(id, i) || d.lookChoose(id, i) || id != "theme" {
+	if d.appsChoose(id, i) || id != "theme" {
 		return
 	}
 	switch {
@@ -203,7 +203,7 @@ func (d *Display) deviceRowTap(id string, p part, opt int) bool {
 			d.showSheet(false)
 		}
 	default:
-		return d.lookRowTap(id)
+		return false
 	}
 	return true
 }

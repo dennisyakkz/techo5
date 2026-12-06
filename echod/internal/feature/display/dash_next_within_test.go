@@ -3,11 +3,9 @@
 package display
 
 import (
-	"path/filepath"
 	"testing"
 	"time"
 
-	"github.com/HuskerMinion/techo5/echod/internal/config"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/hass"
 )
 
@@ -94,25 +92,5 @@ func TestPickNextUpWithin(t *testing.T) {
 	}
 	if _, ok := pickNextUpWithin(late, oct(18, 15, 30), 6); !ok {
 		t.Error("6 hours should show an event 5.5 hours off")
-	}
-}
-
-// The two choices are saved as the values the settings file keeps, zero being the old behavior.
-func TestDashboardAndNextWithinChoices(t *testing.T) {
-	config.Use(filepath.Join(t.TempDir(), "state.json"))
-	d := &Display{poke: make(chan struct{}, 1)}
-	for _, c := range []struct {
-		id    string
-		i     int
-		check func() bool
-	}{
-		{"cal_next_up_within", 3, func() bool { return config.Get().Calendar.NextUpWithin == 6 }},
-		{"cal_next_up_within", 0, func() bool { return config.Get().Calendar.NextUpWithin == 0 }},
-		{"cal_dashboard_events", 1, func() bool { return config.Get().Calendar.DashboardToday }},
-		{"cal_dashboard_events", 0, func() bool { return !config.Get().Calendar.DashboardToday }},
-	} {
-		if !d.lookChoose(c.id, c.i) || !c.check() {
-			t.Errorf("%s choice %d not kept", c.id, c.i)
-		}
 	}
 }

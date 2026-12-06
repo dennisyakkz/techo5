@@ -24,7 +24,6 @@ func TestTheBrowserAsksForWhatTheDeviceWouldRefuse(t *testing.T) {
 
 	// The input of each id, where this device has it, carries each of these.
 	for id, attrs := range map[string][]string{
-		"calurl":    {`type="url"`, `required`},
 		"tskey":     {`required`},
 		"tscontrol": {`type="url"`},
 		"nbkey":     {`required`},
@@ -36,7 +35,7 @@ func TestTheBrowserAsksForWhatTheDeviceWouldRefuse(t *testing.T) {
 	} {
 		tag := regexp.MustCompile(`<input id="` + id + `"[^>]*>`).FindString(body)
 		if tag == "" {
-			if id == "calurl" || id == "u0" {
+			if id == "u0" {
 				t.Errorf("the page has no input %q", id)
 			}
 			continue // not on this device
@@ -63,7 +62,6 @@ func TestTheBrowserAsksForWhatTheDeviceWouldRefuse(t *testing.T) {
 
 	for _, v := range []url.Values{
 		{"what": {"tailscale"}, "key": {" "}},
-		{"what": {"calendar"}, "name": {"Family"}, "url": {""}},
 		{"what": {"alarm_add"}, "kind": {"alarm"}, "at": {""}},
 	} {
 		if post(t, f, c, v).Query().Get("problem") == "" {
@@ -106,7 +104,6 @@ func TestARefusalNamesItsBox(t *testing.T) {
 		"wake light":    prefs("9", "5", ""),
 		"At box":        post(t, f, c, url.Values{"what": {"alarm_add"}, "kind": {"alarm"}, "at": {""}}).Query().Get("problem"),
 		"like 06:45":    post(t, f, c, url.Values{"what": {"alarm_add"}, "kind": {"alarm"}, "at": {"quarter to seven"}}).Query().Get("problem"),
-		"iCal address":  post(t, f, c, url.Values{"what": {"calendar"}, "url": {"calendar.example.org"}}).Query().Get("problem"),
 		"no such form":  post(t, f, c, url.Values{"what": {"nothing-here"}}).Query().Get("problem"),
 	} {
 		if !strings.Contains(got, said) {

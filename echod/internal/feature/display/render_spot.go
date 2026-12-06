@@ -25,7 +25,6 @@ import (
 	"github.com/HuskerMinion/techo5/echod/internal/feature/talkback"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/timer"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/video"
-	"github.com/HuskerMinion/techo5/echod/internal/lib/hass"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/locale"
 )
 
@@ -122,11 +121,6 @@ type roundScene struct {
 
 	weather  home.Weather
 	forecast forecastDays
-
-	// calToday and calNext are the calendar face's events (calendar_spot.go), calOrder the calendars
-	// shown, which gives each its color.
-	calToday, calNext []hass.Event
-	calOrder          []string
 
 	// nowPlaying is the idle face given to music; radio what it and the station list show;
 	// radioSel the list's row in the middle; radar the rain map, radarOn the weather face turned to it.

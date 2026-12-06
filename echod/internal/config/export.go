@@ -195,14 +195,9 @@ func Restored(cur Config, file []byte, model string) (Restoration, error) {
 		}
 	}
 
-	// What the file names that only the device that made it can fill in: its calendar links and paired
-	// computers have their addresses and keys taken out, and the device's own are kept in their place.
+	// What the file names that only the device that made it can fill in: its paired computers have
+	// their keys taken out, and the device's own are kept in their place.
 	var missing []string
-	for _, l := range c.Calendar.Links {
-		if !slices.ContainsFunc(cur.Calendar.Links, func(m CalendarLink) bool { return m.ID == l.ID }) {
-			missing = append(missing, "calendar link "+l.Name)
-		}
-	}
 	for _, p := range c.Deck.Computers {
 		if !slices.ContainsFunc(cur.Deck.Computers, func(m DeckComputer) bool { return m.Name == p.Name }) {
 			missing = append(missing, "paired computer "+p.Name)
@@ -300,9 +295,6 @@ func ClearSecrets(c *Config) {
 	for i := range c.Deck.Computers {
 		c.Deck.Computers[i].Key = ""
 	}
-	for i := range c.Calendar.Links {
-		c.Calendar.Links[i].URL = ""
-	}
 	// Whether this device is on a tailnet is its own, and never in a file; the old NetBird switch alike.
 	c.Tailscale = Tailscale{}
 	c.Netbird = Netbird{}
@@ -356,10 +348,9 @@ func KeepSecrets(c *Config, from Config) (reenter []string) {
 	c.TalkBack = from.TalkBack
 	c.TalkBack.Cameras = maps.Clone(from.TalkBack.Cameras)
 	c.TalkBack.Pictures = maps.Clone(from.TalkBack.Pictures)
-	// A paired computer's key is the pairing itself, and a calendar link's address is the calendar: the
-	// ones this device has stay what they are, whatever the file lists.
+	// A paired computer's key is the pairing itself: the ones this device has stay what they are,
+	// whatever the file lists.
 	c.Deck.Computers = slices.Clone(from.Deck.Computers)
-	c.Calendar.Links = slices.Clone(from.Calendar.Links)
 	return reenter
 }
 
@@ -462,8 +453,6 @@ func KeepOwn(c *Config, from Config) {
 	// Where this device's replies play is the speaker next to it, not the one next to the device the
 	// file came from.
 	c.Brain.ReplyPlayer = from.Brain.ReplyPlayer
-	// So are the to-do lists it shows: the kitchen's shopping list, a desk's chores.
-	c.Todo = from.Todo
 
 	// Measuring the room, listening for claps and serving the camera: new uses of the microphones and
 	// the camera, each this device's to turn on. The camera's login goes with it (its password is also
@@ -513,9 +502,6 @@ func KeepOwn(c *Config, from Config) {
 	c.BookPlaces.List = slices.Clone(from.BookPlaces.List)
 	c.Calendar.PopupShown = slices.Clone(from.Calendar.PopupShown)
 	c.Calendar.PopupGone = slices.Clone(from.Calendar.PopupGone)
-	// The calendars hidden with the calendar page's chips are this screen's: a file from a screen in
-	// another room does not hide any here, and a restore keeps what was hidden.
-	c.Calendar.Hidden = slices.Clone(from.Calendar.Hidden)
 	c.Update.LastVersion = from.Update.LastVersion
 	// Which builds it takes, and whether it installs them by itself, are this device's: a file is not
 	// to move it to another channel or have it install on its own.

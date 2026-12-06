@@ -606,7 +606,8 @@ func (r *renderer) dashboardStyle(s scene, box image.Rectangle) {
 		}
 	}
 	r.styleDateIn(r.small, s, box.Min.X, base+r.s(50), -1, col-r.s(50)-box.Min.X)
-	r.text(r.styleFace(true, 20), locale.Upcoming(screenLang()), col, top+r.s(20), dim)
+	hf20 := r.styleFace(true, 20)
+	r.text(hf20, r.clipTo(hf20, agendaHeading(locale.Upcoming(screenLang()), s), right-col), col, top+r.s(20), dim)
 	y := top + r.s(62)
 	if len(s.style.next) == 0 {
 		none := locale.NothingSoon(screenLang())
@@ -619,12 +620,20 @@ func (r *renderer) dashboardStyle(s scene, box image.Rectangle) {
 		}
 		r.text(r.tiny, none, col, y, dim)
 	}
-	// As many events as fit above the row, or the foot, a line each.
+	// As many events as fit above the row, or the foot, a line each, and under them the app's tasks for
+	// today, a heading and up to three, more where the events leave room: the events keep two lines
+	// at least.
 	shown, fit := s.style.next, 0
 	if evEnd >= y {
 		fit = (evEnd-y)/r.s(44) + 1
 	}
-	shown = shown[:min(len(shown), fit)]
+	tasks := shownTasks(s.tasks)
+	evFit := fit
+	if len(tasks) > 0 {
+		evFit = max(fit-(min(len(tasks), 3)+1), min(2, fit))
+	}
+	shown = shown[:min(len(shown), evFit)]
+	taskFit := fit - max(len(shown), 1) - 1
 	// Each "when" is its day in the accent and its time beside it, quieter; the names start just past
 	// the widest of those shown, so short ones ("Sun") leave the names their room.
 	whenWidth := func(day, hhm string) int {
@@ -667,6 +676,18 @@ func (r *renderer) dashboardStyle(s scene, box image.Rectangle) {
 		nx := r.eventDot(s.style.eventColor(e), tx-r.s(8), y, r.tiny)
 		r.text(r.tiny, r.clipTo(r.tiny, e.Summary, right-nx), nx, y, cream)
 		y += r.s(44)
+	}
+	if len(s.style.next) == 0 {
+		y += r.s(44) // under "Nothing coming up"
+	}
+	if len(tasks) > 0 && taskFit > 0 {
+		y += r.s(10)
+		r.text(hf20, r.clipTo(hf20, upper(tr("agenda_tasks")), right-col), col, y, dim)
+		y += r.s(44)
+		for _, t := range tasks[:min(len(tasks), taskFit)] {
+			r.taskLine(t, col, y, right, r.tiny)
+			y += r.s(44)
+		}
 	}
 	// The divider, between the time and the events: past the date and the last event, and down to the
 	// row when it is up.

@@ -31,6 +31,9 @@ func actAsApp() int {
 	}
 	data := os.Getenv("TECHO5_APP_DATA")
 	note := mode + " rolled_back=" + os.Getenv("TECHO5_APP_ROLLED_BACK") + "\n"
+	if share := os.Getenv("TECHO5_APP_SHARE"); share != "" && os.Getenv("TECHO5_APP_PROTOCOL") == "2" {
+		_ = os.WriteFile(filepath.Join(share, "glance.json"), []byte(`{"format":1}`), 0o644)
+	}
 	f, _ := os.OpenFile(filepath.Join(data, "runs"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	f.WriteString(note)
 	f.Close()
@@ -116,6 +119,16 @@ func TestAnUpdateIsPutInPlace(t *testing.T) {
 	}
 	if _, err := os.Stat(f.New()); err == nil {
 		t.Error("the new version was left at app.new")
+	}
+	if s.Starts() != 2 {
+		t.Errorf("%d starts counted, want 2", s.Starts())
+	}
+	// The share directory was there for it, it was told where, and it could write its glance file.
+	if fi, err := os.Stat(f.Share()); err != nil || fi.Mode().Perm() != 0o755 {
+		t.Errorf("the share directory: %v %v", fi, err)
+	}
+	if _, err := os.Stat(f.Glance()); err != nil {
+		t.Errorf("no glance file: %v", err)
 	}
 }
 

@@ -206,3 +206,19 @@ func TestOnOffAndTheSettingAreUnchangedByMuted(t *testing.T) {
 		}
 	}
 }
+
+// eventually waits up to three seconds for ok, and fails the test if it never holds.
+func eventually(t *testing.T, what string, ok func() bool) {
+	t.Helper()
+	eventuallyWithin(t, 3*time.Second, what, ok)
+}
+
+func eventuallyWithin(t *testing.T, within time.Duration, what string, ok func() bool) {
+	t.Helper()
+	for end := time.Now().Add(within); time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	t.Fatalf("waited for %s", what)
+}

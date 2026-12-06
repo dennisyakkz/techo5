@@ -31,7 +31,7 @@ func (d *Display) OpenAlert(i int) bool {
 	}
 	d.mu.Lock()
 	d.alertUntil, d.alertIdx, d.alertScroll = time.Now().Add(alertShow), i, 0
-	d.weatherUntil, d.sheet, d.calUntil = time.Time{}, false, time.Time{}
+	d.weatherUntil, d.sheet = time.Time{}, false
 	d.mu.Unlock()
 	slog.Info("screen: alert opened", "event", here[i].Event)
 	d.wake()
@@ -240,8 +240,8 @@ func (r *renderer) alertPage(s scene) {
 	}
 	r.text(r.micro, r.clipTo(r.micro, foot, right-r.s(20)-x), x, r.h-r.s(62), dim)
 	if n > 1 {
-		r.calIconButtonAt(r.alertPrevButton(), "chevron-left")
-		r.calIconButtonAt(r.alertNextButton(), "chevron-right")
+		r.iconButtonAt(r.alertPrevButton(), "chevron-left")
+		r.iconButtonAt(r.alertNextButton(), "chevron-right")
 	}
 	r.labelButton(r.alertCloseButton(), tr("close"), btnSecondary)
 }
@@ -365,3 +365,13 @@ func (r *renderer) badgeTapped(p image.Point) bool {
 	defer r.alertMu.Unlock()
 	return !r.badgeAt.Empty() && p.In(r.badgeAt.Inset(-r.s(10)))
 }
+
+// iconButtonAt draws a button in b whose label is an icon-font glyph: the program's button face, with
+// the mark centered by the ink of the glyph itself, as the transport controls are.
+func (r *renderer) iconButtonAt(b image.Rectangle, icon string) {
+	col := r.buttonFace(b, float64(b.Dy())/2, btnSecondary)
+	r.iconIn(b, icon, arrowIcon, col)
+}
+
+// arrowIcon is the size the alert page's chevrons are drawn at.
+const arrowIcon = 28

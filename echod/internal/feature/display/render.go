@@ -31,6 +31,7 @@ import (
 	"github.com/HuskerMinion/techo5/echod/internal/feature/tessera"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/timer"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/video"
+	glancefile "github.com/HuskerMinion/techo5/echod/internal/lib/glance"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/hass"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/locale"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/rainbow"
@@ -194,11 +195,14 @@ type scene struct {
 
 	// nextUp is the clock's next event, when one is coming up and the switch is on (render_nextup.go).
 	nextUp *nextUpCard
+	// tasks are the app's tasks for today, for the styles that list them; agendaApp is the app's name,
+	// empty when it shows no agenda or tasks, and agendaOffline that it shows them without its server
+	// (appagenda.go).
+	tasks         []glancefile.Task
+	agendaApp     string
+	agendaOffline bool
 	// nightDim is the screen turned down to the night light: the card drops its filled accent.
 	nightDim bool
-
-	// showCalendar is the calendar page, cal what it shows (render_calendar.go).
-	showCalendar bool
 
 	// showDeck is the deck page, deck what it shows (render_deck.go).
 	showDeck bool
@@ -215,7 +219,6 @@ type scene struct {
 	showAlert   bool
 	alertIdx    int
 	alertScroll int
-	cal         calendarView
 
 	// redClock is the night light as the red clock alone, in redStyle (render_night.go).
 	redClock bool
@@ -256,9 +259,6 @@ type scene struct {
 	// callees are who the drawer's Call tab offers; callButton is the clock's Call button showing.
 	callees    []phone.Callee
 	callButton bool
-
-	// todo are the lists the drawer's To-do tab shows (todo.go).
-	todo []todoSection
 
 	// sky is the forecast page's weather moving (weatherfx.go), fxNone for a still one.
 	sky skyFx
@@ -453,10 +453,6 @@ type renderer struct {
 
 	// styleFaces are the clock styles' faces, made as they are first needed (render_styles.go).
 	styleFaces map[styleFaceKey]font.Face
-	// calCapped are the faces the month and the week are drawn in above calendarMost, made for the
-	// font calCappedFor (calendar_cap.go).
-	calCapped    *faceSet
-	calCappedFor fontKey
 
 	// washed is the weather art with its wash on, kept for the frames drawn in the same second;
 	// artDrawn is weather moving over the art in the frame last drawn, which wants the next one soon.
@@ -555,12 +551,6 @@ type renderer struct {
 	// notification's).
 	hintOff bool
 
-	// calHits are the calendar page's buttons, days and events as last drawn (render_calendar.go).
-	calMu         sync.Mutex
-	calHits       []calHit
-	calAgendaMax  int      // how far the agenda could scroll, in rows
-	calTimeline   timeline // the day's hours, as they could be moved (render_calendar_time.go)
-	calAgendaStep int      // how many rows a swipe moves the agenda, as last drawn
 	// nextCardAt is the clock's next-up card, the same way as dateAt, and nextCardDay its event's day,
 	// which a tap there opens (render_nextup.go).
 	nextCardAt  image.Rectangle
@@ -893,13 +883,6 @@ func (r *renderer) draw(s scene) {
 	}
 	if s.showAlert {
 		r.alertPage(s)
-		if s.showVolume {
-			r.volumeBar(s)
-		}
-		return
-	}
-	if s.showCalendar {
-		r.calendarPage(s)
 		if s.showVolume {
 			r.volumeBar(s)
 		}

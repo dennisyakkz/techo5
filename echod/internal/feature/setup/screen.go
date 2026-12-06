@@ -71,27 +71,9 @@ type ScreenChoices struct {
 	// SetGlow saves one and tells Home Assistant; nil leaves the field off the page (#840).
 	GlowNow func() int
 	SetGlow func(int)
-	// Calendar is how the calendar page looks, where the screen has one of its own (the Show): on the
-	// Screen tab, by the clock's other looks.
-	Calendar []CalendarChoice
-
-	// Todo is whether the screen has a To-do tab in its drawer (the Show), which the to-do lists section
-	// of the Screen tab chooses the lists for (todo.go).
-	Todo bool
-
 	// Themes is the screen's themes and light and dark mode, where it has them (the Show); nil leaves
 	// the Themes section off the page (theme.go).
 	Themes *ThemeChoices
-}
-
-// CalendarChoice is one of the calendar's look switches (display/calendar_look.go): its name and what it
-// does, its options (On and Off for a switch), the one in force and how to choose one, which saves it
-// and tells Home Assistant.
-type CalendarChoice struct {
-	Key, Label, Note string
-	Options          []string
-	Now              func() int
-	Choose           func(int)
 }
 
 // worldStyle is the clock style the World clock places are for, as the screen names it.

@@ -31,9 +31,6 @@ func TestTheLeftoverEnglishFollowsTheLanguage(t *testing.T) {
 		if got := calendarsDone(); got != c.done {
 			t.Errorf("%s: Done %q, want %q", c.lang, got, c.done)
 		}
-		if got := popupAllCalendars(); got != c.all {
-			t.Errorf("%s: all calendars %q, want %q", c.lang, got, c.all)
-		}
 		labels := timerLabels()
 		if len(labels) != len(timerLengths) || labels[len(labels)-1] != c.hour || labels[1] != c.two {
 			t.Errorf("%s: timer lengths %q", c.lang, labels)

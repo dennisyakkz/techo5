@@ -1,5 +1,11 @@
 # Plan: calendar, event pop-ups, home screen taps, and the night
 
+> **In this fork the calendar parts are gone.** The agenda and the tasks come from the app on the
+> device (the Buddyplan dashboard), through its glance file: no Home Assistant calendars, iCal links,
+> calendar page or to-do lists. See [setup.md](setup.md#agenda-and-tasks) and
+> [app-screen-protocol.md](app-screen-protocol.md#the-glance-file). The night hours and the pop-ups
+> below still hold.
+
 Five changes to the screen devices, planned together because they share the home screen and its
 settings. This is a plan, not a feature yet. Decided 2026-09-26: each device shows its own chosen
 calendars; the Shows get a month view with events on their days; event pop-ups are off until turned on, and configurable; night hours can be set to any

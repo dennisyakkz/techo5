@@ -155,15 +155,33 @@ func (r *renderer) agendaStyle(s scene, box image.Rectangle) {
 		r.text(r.small, r.clipTo(r.small, date, left), box.Min.X, base+r.s(108), dateColor(dim))
 		r.setDateAt(image.Rect(box.Min.X, base+r.s(30), col-r.s(30), base+r.s(118)))
 	}
+	under := base + r.s(108)
 	if a := alarmSuffix(s); a != "" && r.lineFits(base+r.s(150), r.tiny, box) {
 		r.text(r.tiny, r.clipTo(r.tiny, strings.TrimPrefix(a, "  ·  "), left), box.Min.X, base+r.s(150), amber)
+		under = base + r.s(150)
+	}
+	// The app's tasks for today under them, as many as fit: a tap on them opens the app, as one on the
+	// date does.
+	if tasks := shownTasks(s.tasks); len(tasks) > 0 && r.taskFits(under+r.s(64+44), r.tiny, box) {
+		head := r.styleFace(true, 20)
+		y := under + r.s(64)
+		r.text(head, r.clipTo(head, upper(tr("agenda_tasks")), left), box.Min.X, y, dim)
+		top := y - capHeight(head)
+		for _, t := range tasks {
+			if !r.taskFits(y+r.s(44), r.tiny, box) {
+				break
+			}
+			y += r.s(44)
+			r.taskLine(t, box.Min.X, y, col-r.s(30), r.tiny)
+		}
+		r.setNextAt(image.Rect(box.Min.X, top-r.s(10), col-r.s(30), y+r.s(14)))
 	}
 
 	r.fxLine(float64(col-r.s(20)), float64(box.Min.Y), float64(col-r.s(20)), float64(box.Max.Y), float64(r.s(2)), ember, 1)
 	head := r.styleFace(true, 20)
 	y := box.Min.Y + r.s(28)
 	lang := screenLang()
-	r.text(head, upper(locale.Today(lang)), col, y, dim)
+	r.text(head, r.clipTo(head, agendaHeading(upper(locale.Today(lang)), s), box.Max.X-col), col, y, dim)
 	y += r.s(48)
 	if len(s.style.next) == 0 {
 		r.text(r.small, locale.NothingOn(lang), col, y, dim)

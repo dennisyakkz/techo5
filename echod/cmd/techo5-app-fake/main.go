@@ -4,7 +4,7 @@
 // device's; it connects to the app's socket as the device does; and it shows the app's screen in a
 // browser, a mouse standing in for a finger and the browser's keyboard for the device's.
 //
-//	techo5-app-fake -app ./bin/app [-dir ./app-fake] [-size 1280x800] [-listen 127.0.0.1:8080]
+//	techo5-app-fake -app ./bin/app [-dir ./app-fake] [-size 1280x800] [-listen 127.0.0.1:8080] [-protocol 1]
 //	techo5-app-fake -socket /path/app.sock      # an app started by hand, with TECHO5_APP_SOCKET set
 //
 // With -app, the program is copied to <dir>/bin/app at every start, so a new build is taken by starting
@@ -40,6 +40,7 @@ import (
 	"time"
 
 	"github.com/HuskerMinion/techo5/echod/internal/feature/app"
+	"github.com/HuskerMinion/techo5/echod/internal/lib/glance"
 )
 
 // The kinds the device takes from an app (feature/dashboard stream.go).
@@ -60,6 +61,7 @@ type screen struct {
 	mu        sync.Mutex
 	changed   *sync.Cond
 	w, h      int
+	protocol  int
 	frame     *image.RGBA
 	version   uint64
 	connected bool
@@ -75,6 +77,7 @@ func main() {
 	socket := flag.String("socket", "", "an app's socket, for an app started by hand")
 	size := flag.String("size", "1280x800", "the screen: the 2nd gen Show 8's is 1280x800")
 	listen := flag.String("listen", "127.0.0.1:8080", "where the browser page is served")
+	protocol := flag.Int("protocol", app.Protocol, "the protocol version the hello says, to try an app with an older one")
 	flag.Parse()
 
 	w, h, err := parseSize(*size)
@@ -97,13 +100,14 @@ func main() {
 		go func() { sup.Run(ctx); close(supDone) }()
 		sock = files.Socket
 		log.Printf("running %s from %s; its output is in %s", *appPath, files.Current(), files.Log())
+		go watchGlance(ctx, files.Glance())
 	case sock == "":
 		log.Fatal("give -app to run an app, or -socket for one started by hand")
 	default:
 		close(supDone)
 	}
 
-	s := &screen{w: w, h: h, frame: image.NewRGBA(image.Rect(0, 0, w, h))}
+	s := &screen{w: w, h: h, protocol: *protocol, frame: image.NewRGBA(image.Rect(0, 0, w, h))}
 	s.changed = sync.NewCond(&s.mu)
 	go s.connectLoop(ctx, sock)
 
@@ -171,7 +175,7 @@ func (s *screen) connectLoop(ctx context.Context, sock string) {
 
 func (s *screen) talk(c net.Conn) error {
 	defer c.Close()
-	hello, _ := json.Marshal(map[string]any{"protocol": app.Protocol, "name": "techo5-app-fake", "w": s.w, "h": s.h})
+	hello, _ := json.Marshal(map[string]any{"protocol": s.protocol, "name": "techo5-app-fake", "w": s.w, "h": s.h})
 	if _, err := c.Write(append(hello, '\n')); err != nil {
 		return err
 	}
@@ -305,4 +309,44 @@ func (s *screen) serveSend(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rw.WriteHeader(204)
+}
+
+// watchGlance reads the app's glance file as the device does, and says what the device makes of it each
+// time it changes: what it would show, or why it would show nothing (docs/app-screen-protocol.md, "The
+// glance file").
+func watchGlance(ctx context.Context, path string) {
+	src := &glance.Source{Path: path}
+	said := ""
+	for ctx.Err() == nil {
+		now := time.Now()
+		f, err := src.Get(now)
+		var say string
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			say = "glance: no file; the home screen shows nothing of the app"
+		case err != nil:
+			say = fmt.Sprintf("glance: refused, the home screen shows nothing of the app: %v", err)
+		default:
+			tasks, items := 0, 0
+			for _, d := range f.Days {
+				tasks, items = tasks+len(d.Tasks), items+len(d.Agenda)
+			}
+			say = fmt.Sprintf("glance: %s, %d days, %d tasks, %d agenda items, offline %v, written %s",
+				f.App, len(f.Days), tasks, items, f.Offline, f.UpdatedAt.Format(time.RFC3339))
+			if _, ok := f.On(now); !ok {
+				say += "; nothing for today"
+			}
+			if f.Stale(now) {
+				say += "; STALE (written more than 30 minutes ago)"
+			}
+		}
+		if say != said {
+			log.Print(say)
+			said = say
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
+		}
+	}
 }

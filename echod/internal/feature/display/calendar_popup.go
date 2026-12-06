@@ -62,16 +62,12 @@ func popupMorning(day time.Time) time.Time {
 	return time.Date(day.Year(), day.Month(), day.Day(), at/60, at%60, 0, 0, time.Local)
 }
 
-// duePopups is the events that should be up now and have not been: those on the calendars that pop
-// up, a timed one from its lead time before it starts until ten minutes after, an all-day one on its
+// duePopups is the events that should be up now and have not been: a timed one from its lead time before it starts until ten minutes after, an all-day one on its
 // first day from the morning on. Earliest first.
 func duePopups(events []hass.Event, now time.Time, c config.Calendar, shown map[string]bool) []hass.Event {
 	lead := time.Duration(c.PopupLead()) * time.Minute
 	var out []hass.Event
 	for _, e := range events {
-		if len(c.PopupCalendars) > 0 && !slices.ContainsFunc(c.PopupCalendars, func(cal string) bool { return home.OnCalendar(e, cal) }) {
-			continue
-		}
 		if shown[popupKey(e)] {
 			continue
 		}
@@ -104,24 +100,20 @@ func (d *Display) popupTick(now time.Time) {
 	d.mu.Unlock()
 
 	c := config.Get().Calendar
-	if !c.Popups || len(c.Sources) == 0 {
+	h := home.Get()
+	if !c.Popups || !appAgenda() {
 		d.mu.Lock()
 		d.popup, d.popupQueue = nil, nil
 		d.mu.Unlock()
 		return
 	}
-	h := home.Get()
-	events, _ := h.MonthEvents(now)
-	if next := firstOfMonth(now).AddDate(0, 1, 0); next.Sub(now) < 2*time.Hour {
-		// An event just after midnight at the turn of the month is in the next month's list.
-		more, _ := h.MonthEvents(next)
-		events = append(events, more...)
-	}
+	// Today's and tomorrow's: an event just after midnight is tomorrow's.
+	events := h.EventsFrom(now, 2)
 
 	// Due and not yet shown; an event already waiting its turn, or up now, is not queued twice. An event
 	// counts as shown - and is saved as shown - only once it comes up, so a restart while it waits loses
 	// nothing.
-	due := duePopups(popupCandidates(events, c), now, c, popupShownNow())
+	due := duePopups(events, now, c, popupShownNow())
 	d.mu.Lock()
 	d.loadPopupGone(c.PopupGone)
 	maps.DeleteFunc(d.popupGone, func(_ string, at time.Time) bool { return now.Sub(at) > popupGoneFor })
@@ -310,10 +302,4 @@ func (d *Display) popupsWaiting() int {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return len(d.popupQueue)
-}
-
-// popupCandidates is the events that may pop up: not those of a calendar hidden on this screen's
-// calendar page, which are hidden here everywhere, pop-ups as well.
-func popupCandidates(events []hass.Event, c config.Calendar) []hass.Event {
-	return visibleEvents(events, hiddenHere(c))
 }

@@ -5,6 +5,8 @@ show/clock-next-up-night-show8.png
 show/clock-next-up-Paper-show8.png
 show/clock-next-up-skylight.png
 show/clock-next-up-show5.png
+show/tasks-agenda-show8.png
+show/tasks-dashboard-show8.png
 show/clock-music-strip-show8.png
 show/clock-alert-show8.png
 show/clock-missed-show8.png
@@ -18,13 +20,6 @@ show/call-talking-show8.png
 show/call-button-talking-show8.png
 show/call-details-talking-show8.png
 show/call-at-door-show8.png
-show/calendar-month-show8.png
-show/calendar-month-Paper-show8.png
-show/calendar-week-show8.png
-show/calendar-agenda-show8.png
-show/calendar-month-no-access-show8.png
-show/calendar-week-failed-show8.png
-show/calendar-agenda-failed-Paper-show8.png
 show/dashboard-week-show8.png
 show/library-albums-1280x800.png
 show/library-artists-1280x800.png
@@ -208,12 +203,9 @@ show/turn-addon-above-replying-show5.png
 show/turn-addon-above-replying-show8.png
 show/tessera-show8.png
 show/clock-Paper-panel-portrait.png
-show/calendar-month-Paper-panel-portrait.png
 show/clock-earthrise-panel-portrait.png
-show/calendar-month-earthrise-panel-portrait.png
 show/sunrise-skip-show8.png
 show/clock-2560x1600.png
-show/calendar-month-2560x1600.png
 show/weather-2560x1600.png
 show/dash-tiles-normal-2560x1600.png
 show/camera-grid-show8.png

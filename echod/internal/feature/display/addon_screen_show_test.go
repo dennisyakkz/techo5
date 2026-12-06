@@ -266,7 +266,7 @@ func TestAddonHeldPage(t *testing.T) {
 	// Non-critical pages and overlays are suppressed while the page is held.
 	suppressed := frame(scene{
 		showSheet: true, showDrawer: true, showCamera: true, showCast: true,
-		showCalendar: true, showWeather: true, showAlert: true, showWifi: true,
+		showWeather: true, showAlert: true, showWifi: true,
 		pin: pinView{open: true}, showVideo: true, showVideoAsk: true,
 		showReminder: true, showAnnouncement: true, announceRecording: true,
 		showNotification: true, muted: true,

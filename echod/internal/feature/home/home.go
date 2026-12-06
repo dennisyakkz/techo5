@@ -287,6 +287,7 @@ func (f *Feature) Run(ctx context.Context) error {
 	go f.nowPlayingLoop(ctx)
 	if hasScreen {
 		go f.slideshowLoop(ctx)
+		go f.glanceLoop(ctx)
 	}
 	for {
 		f.refreshPlayers()
@@ -342,7 +343,6 @@ func Get() *Feature {
 		shared.buildNowPlayingSensors()
 		hastate.Get().Changed.Listen(shared.stateChanged)
 		hastate.Get().Changed.Listen(shared.stationStarted)
-		hastate.Get().Changed.Listen(shared.todoChanged)
 		hastate.Get().Changed.Listen(shared.nowChanged)
 		media.Get().OnPlay.Listen(shared.played)
 		// Stopped anywhere (the voice assistant, the setup page, the action button, Home Assistant):
@@ -531,12 +531,6 @@ func (f *Feature) want(h config.Home) {
 	if s := h.Radio.Service; strings.HasPrefix(s, "script.") {
 		keys = append(keys, hastate.Key{Entity: s})
 	}
-	// The to-do lists shown: a list's state is how many items are open, so it changes whenever they do.
-	if hasScreen {
-		for _, l := range config.Get().Todo.Lists {
-			keys = append(keys, hastate.Key{Entity: l})
-		}
-	}
 	// The sunrise and sunset sensors, whose times the Sun clock, the night sky and the weather art take
 	// (sun.go): a screen redraws when they change.
 	if hasScreen {
@@ -564,7 +558,7 @@ func (f *Feature) want(h config.Home) {
 func (f *Feature) Actions() []*esphome.Action {
 	actions := append(append(f.cameraActions(), f.gridActions()...), f.accessAction(), f.go2rtcAction())
 	if hasScreen {
-		actions = append(actions, f.slideshowAction(), f.calendarAction(), f.todoAction(), f.cameraButtonsAction())
+		actions = append(actions, f.slideshowAction(), f.cameraButtonsAction())
 	}
 	if hasGlance {
 		actions = append(actions, f.glanceAction())

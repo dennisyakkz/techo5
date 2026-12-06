@@ -28,7 +28,7 @@ func TestDuePopups(t *testing.T) {
 	standup := hass.Event{Calendar: "calendar.work", Summary: "Standup", Start: at(26, 15, 5), End: at(26, 15, 20)}
 	events := []hass.Event{dentist, birthday, trip, standup}
 
-	c := config.Calendar{Popups: true, Sources: []string{"calendar.family", "calendar.work"}}
+	c := config.Calendar{Popups: true}
 	names := func(now time.Time, c config.Calendar, shown map[string]bool) []string {
 		var out []string
 		for _, e := range duePopups(events, now, c, shown) {
@@ -57,10 +57,6 @@ func TestDuePopups(t *testing.T) {
 	check("both", names(at(26, 14, 50), c, map[string]bool{popupKey(birthday): true}), "Dentist", "Standup")
 	check("shown already", names(at(26, 14, 55), c, map[string]bool{popupKey(birthday): true, popupKey(dentist): true}), "Standup")
 	check("ten minutes in", names(at(26, 15, 10), c, map[string]bool{popupKey(birthday): true}), "Standup")
-
-	only := c
-	only.PopupCalendars = []string{"calendar.work"}
-	check("work only", names(at(26, 14, 55), only, nil), "Standup")
 
 	never := c
 	never.PopupAllDayNever = true
@@ -119,9 +115,8 @@ func TestPopupSoonIsTranslated(t *testing.T) {
 func popupTestDisplay(t *testing.T) *Display {
 	t.Helper()
 	config.Use(filepath.Join(t.TempDir(), "state.json"))
-	if err := config.Set().Calendar().Sources([]string{"calendar.family"}); err != nil {
-		t.Fatal(err)
-	}
+	appAgenda = func() bool { return true }
+	t.Cleanup(func() { appAgenda = func() bool { return home.Get().AppName() != "" } })
 	if err := config.Set().Calendar().Popups(true); err != nil {
 		t.Fatal(err)
 	}
@@ -174,23 +169,6 @@ func TestPopupsWaitTheirTurn(t *testing.T) {
 	}
 }
 
-// A calendar no longer shown is no longer one that pops up; none left is every one again.
-func TestPopupCalendarsFollowTheCalendarsShown(t *testing.T) {
-	popupTestDisplay(t)
-	if err := config.Set().Calendar().PopupCalendars([]string{"calendar.family"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := setPopupCalendars("calendar.other"); err == nil {
-		t.Error("a calendar the device does not show was taken")
-	}
-	if err := home.Get().SetCalendarSources([]string{"calendar.work"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := config.Get().Calendar.PopupCalendars; got != nil {
-		t.Errorf("pop-up calendars %v, want every one (nil)", got)
-	}
-}
-
 // A tap takes a pop-up down only where one was drawn.
 func TestPopupTapFollowsTheDrawing(t *testing.T) {
 	r := newRenderer(image.NewRGBA(image.Rect(0, 0, 960, 480)))
@@ -204,19 +182,6 @@ func TestPopupTapFollowsTheDrawing(t *testing.T) {
 	r.draw(scene{now: now, phase: "idle", popup: &e, showReminder: true}) // under a reminder: not drawn
 	if r.popupTapped(mid) {
 		t.Error("a tap went to a pop-up hidden under a reminder")
-	}
-}
-
-// An event shown once for two calendars pops up when either of them is chosen for pop-ups.
-func TestAMergedEventPopsUpForEitherCalendar(t *testing.T) {
-	config.Use(filepath.Join(t.TempDir(), "state.json"))
-	start := time.Date(2026, 9, 26, 15, 0, 0, 0, time.Local)
-	dinner := hass.Event{Calendar: "calendar.family", Also: []string{"calendar.work"}, Summary: "Dinner",
-		Start: start, End: start.Add(time.Hour)}
-	c := config.Calendar{Popups: true, Sources: []string{"calendar.family", "calendar.work"},
-		PopupCalendars: []string{"calendar.work"}}
-	if due := duePopups([]hass.Event{dinner}, start.Add(-10*time.Minute), c, nil); len(due) != 1 {
-		t.Errorf("%d pop-ups, want the dinner, on the work calendar too", len(due))
 	}
 }
 
@@ -331,9 +296,8 @@ func TestAPopupTappedAwayElsewhereComesDown(t *testing.T) {
 func TestAPopupTappedAwayElsewhereIsKeptAcrossARestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	config.Use(path)
-	if err := config.Set().Calendar().Sources([]string{"calendar.family"}); err != nil {
-		t.Fatal(err)
-	}
+	appAgenda = func() bool { return true }
+	t.Cleanup(func() { appAgenda = func() bool { return home.Get().AppName() != "" } })
 	if err := config.Set().Calendar().Popups(true); err != nil {
 		t.Fatal(err)
 	}
