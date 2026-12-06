@@ -397,7 +397,9 @@ func upcomingEvents(now time.Time, n int) []hass.Event {
 	for d := -1; d < upcomingDays; d++ {
 		events, _ := home.Get().EventsOn(now.AddDate(0, 0, d))
 		for _, e := range events {
-			if e.End.After(now) && !slices.ContainsFunc(out, func(o hass.Event) bool { return o.Summary == e.Summary && o.Start.Equal(e.Start) }) {
+			// On, or still to start: an item with no end ends as it starts.
+			on := e.End.After(now) || !e.End.After(e.Start) && !e.Start.Before(now)
+			if on && !slices.ContainsFunc(out, func(o hass.Event) bool { return o.Summary == e.Summary && o.Start.Equal(e.Start) }) {
 				out = append(out, e)
 			}
 		}

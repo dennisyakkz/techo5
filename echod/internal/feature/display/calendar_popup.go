@@ -68,7 +68,7 @@ func duePopups(events []hass.Event, now time.Time, c config.Calendar, shown map[
 	lead := time.Duration(c.PopupLead()) * time.Minute
 	var out []hass.Event
 	for _, e := range events {
-		if shown[popupKey(e)] {
+		if shown[popupKey(e)] || e.Until { // the last day of one that popped up when it began
 			continue
 		}
 		if e.AllDay {

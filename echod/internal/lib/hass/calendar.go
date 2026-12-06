@@ -20,6 +20,9 @@ type Event struct {
 	Location    string
 	Start, End  time.Time
 	AllDay      bool
+	// Until is the last day of an event that began on an earlier day, on the day only until End: its
+	// Start is the day's start, not when it began.
+	Until bool
 	// Also is the other calendars the same event is on, shown once.
 	Also []string
 }

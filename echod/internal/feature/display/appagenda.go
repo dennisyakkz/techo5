@@ -83,6 +83,9 @@ func eventWhen(e hass.Event, day time.Time) string {
 		}
 		return fmt.Sprintf(tr("ui_cal_all_day_s"), locale.ShortMonthDay(e.Start, screenLang())+" – "+locale.ShortMonthDay(last, screenLang()))
 	}
+	if e.Until {
+		return untilText(e)
+	}
 	if !e.End.After(e.Start) {
 		return clockText(e.Start)
 	}
@@ -95,6 +98,9 @@ func eventWhen(e hass.Event, day time.Time) string {
 	}
 	return from + " – " + to
 }
+
+// untilText is the time of the last day of an event that began on an earlier day: "until 4:00 PM".
+func untilText(e hass.Event) string { return fmt.Sprintf(tr("ui_cal_until_s"), clockText(e.End)) }
 
 // shownTasks are the day's tasks in the order the home screen lists them: those still to do, the
 // ones waiting for approval among them, first, as the app gives them, and those done after.
@@ -113,9 +119,9 @@ func btoi(b bool) int {
 	return 0
 }
 
-// taskColor is a task's own color, the app's, or else the text color.
+// taskColor is a task's own color, the app's for the theme's mode, or else the text color.
 func taskColor(t glancefile.Task) color.RGBA {
-	if c, ok := hexRGB(t.Color); ok {
+	if c, ok := hexRGB(glancefile.Ink(t.Color, t.ColorDark, darkGround())); ok {
 		return c
 	}
 	return cream

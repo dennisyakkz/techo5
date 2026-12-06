@@ -2,6 +2,7 @@ package home
 
 import (
 	"fmt"
+	"image/color"
 	"os"
 	"path/filepath"
 	"testing"
@@ -47,5 +48,28 @@ func TestAnItemPastMidnightStaysUntilItEnds(t *testing.T) {
 	}
 	if got := names(today.Add(2 * time.Hour)); got != "[School]" {
 		t.Errorf("at 02:00 %s, want only today's", got)
+	}
+}
+
+// An item of more than a day is on each day it covers: the last of them until its end, the person's
+// color the one for the theme.
+func TestALongerItemEndsOnItsLastDay(t *testing.T) {
+	now := time.Now()
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
+	useGlance(t, now, fmt.Sprintf(`{"date":%q,"agenda":[{"title":"Weekend away","start":null,"end":"16:00","person":"Person A","color":"#2B6CB0","color_dark":"#90CDF4"}]}`,
+		today.Format(time.DateOnly)))
+	f := &Feature{}
+	events, ok := f.EventsOn(today)
+	if !ok || len(events) != 1 {
+		t.Fatalf("got %v %v", events, ok)
+	}
+	if e := events[0]; !e.Until || e.AllDay || e.End.Hour() != 16 {
+		t.Errorf("the last day is %+v, want until 16:00", e)
+	}
+	if c, mode, ok := f.CalendarColor("app:Person A", true); !ok || !mode || c != (color.RGBA{0x90, 0xCD, 0xF4, 255}) {
+		t.Errorf("dark: %v %v %v", c, mode, ok)
+	}
+	if c, mode, ok := f.CalendarColor("app:Person A", false); !ok || !mode || c != (color.RGBA{0x2B, 0x6C, 0xB0, 255}) {
+		t.Errorf("light: %v %v %v", c, mode, ok)
 	}
 }

@@ -242,7 +242,7 @@ func pickNextUpWithin(events []hass.Event, now time.Time, within int) (nextUpCar
 				c.big, c.days = &e, days
 			}
 		case e.Start.Before(limit) && (e.End.After(now) || !e.End.After(e.Start) && !e.Start.Before(now)):
-			if e.Start.Before(today) {
+			if e.Until || e.Start.Before(today) {
 				since = append(since, e)
 			} else {
 				timed = append(timed, e)
@@ -273,7 +273,7 @@ func nextWhen(e hass.Event, now time.Time) string {
 		return locale.ShortWeekday(t, screenLang()) + " " + clockText(t)
 	}
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.Local)
-	if e.Start.Before(today) && e.End.After(now) {
+	if (e.Until || e.Start.Before(today)) && e.End.After(now) {
 		return fmt.Sprintf(tr("ui_cal_until_s"), at(e.End))
 	}
 	return at(e.Start)

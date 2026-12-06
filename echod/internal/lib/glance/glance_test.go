@@ -89,3 +89,37 @@ func TestTheSourceFollowsTheFile(t *testing.T) {
 		t.Errorf("removed: %v", err)
 	}
 }
+
+// The last day of a longer item, an end and no start, runs from the day's start until its end, and is
+// not all day.
+func TestTheLastDayOfALongerItemRunsUntilItsEnd(t *testing.T) {
+	loc := time.FixedZone("CET", 3600)
+	d := Day{Date: "2026-12-20"}
+	it := Item{Title: "Weekend away", End: "16:00"}
+	start, end, all := it.Times(d, loc)
+	if !it.Until() || all || start.Hour() != 0 || end.Hour() != 16 || end.Day() != 20 {
+		t.Errorf("until 16:00 is %v to %v (all day %v, until %v)", start, end, all, it.Until())
+	}
+	if (Item{}).Until() || (Item{Start: "19:00"}).Until() {
+		t.Error("an item with a start, or no time at all, is read as the last day of a longer one")
+	}
+}
+
+// The app's dark-mode color is taken on a dark theme, and its light one otherwise or when it gives no
+// dark one.
+func TestTheColorFollowsTheTheme(t *testing.T) {
+	for _, c := range []struct {
+		light, dark string
+		darkTheme   bool
+		want        string
+	}{
+		{"#2B6CB0", "#90CDF4", true, "#90CDF4"},
+		{"#2B6CB0", "#90CDF4", false, "#2B6CB0"},
+		{"#2B6CB0", "", true, "#2B6CB0"},
+		{"", "", true, ""},
+	} {
+		if got := Ink(c.light, c.dark, c.darkTheme); got != c.want {
+			t.Errorf("Ink(%q, %q, %v) = %q, want %q", c.light, c.dark, c.darkTheme, got, c.want)
+		}
+	}
+}

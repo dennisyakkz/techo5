@@ -286,11 +286,12 @@ nowhere else; the device has no calendar or to-do list of its own.
     {
       "date": "2026-12-06",
       "tasks": [
-        {"id": "17", "title": "Empty the dishwasher", "state": "open", "icon": "kitchen", "color": "#4E9A8B", "person": null},
+        {"id": "17", "title": "Empty the dishwasher", "state": "open", "icon": "kitchen", "color": "#4E9A8B", "color_dark": "#81C7B8", "person": null},
         {"id": "23", "title": "Tidy the room", "state": "waiting", "icon": "bed", "color": "#E07A5F", "person": "Person B"}
       ],
       "agenda": [
-        {"title": "Football at home against FC Club JO15-2", "start": "10:30", "end": "12:00", "person": "Person A", "color": "#3D5A80"},
+        {"title": "Football at home against FC Club JO15-2", "start": "10:30", "end": "12:00", "person": "Person A", "color": "#3D5A80", "color_dark": "#98C1D9"},
+        {"title": "Weekend away", "start": null, "end": "16:00", "person": "Person A", "color": "#3D5A80", "color_dark": "#98C1D9"},
         {"title": "Grandma's birthday", "start": null, "end": null, "person": "Person B", "color": null}
       ]
     }
@@ -312,16 +313,26 @@ nowhere else; the device has no calendar or to-do list of its own.
 | `tasks[].title` | The text to show. |
 | `tasks[].state` | `open`, `done`, or `waiting` (reported, waiting for a parent's approval: shown neither as done nor as open). Any other state makes the file unreadable. |
 | `tasks[].icon` | A Material Symbols name, as a hint. The device may draw a plain bullet instead. |
-| `tasks[].color` | The person's color, `#RRGGBB`, or `null`. |
+| `tasks[].color` | The person's color in the app's light mode, `#RRGGBB`, or `null`. |
+| `tasks[].color_dark` | The person's color in the app's dark mode, `#RRGGBB`, or `null` (or left out) for `color` in both. |
 | `tasks[].person` | The person's name, or `null` when the app does not know it. |
 | `days[].agenda` | That day's agenda items: items without a time first, then by start time. |
 | `agenda[].title` | The text to show. |
-| `agenda[].start`, `agenda[].end` | Local `HH:MM`, or `null`. With no `start` the item is all day (or has no time). An `end` before the `start` is the next day's. |
+| `agenda[].start`, `agenda[].end` | Local `HH:MM`, or `null`. Both `null`: the item is all day (or has no time). A `start` and no `end`: the item has no end time (on its first day, one of more than a day). An `end` and no `start`: the last day of an item that began on an earlier day, on until `end` ("until 16:00"). An `end` before the `start` is the next day's. |
 | `agenda[].person` | Whose agenda row it is in, or `null`. |
-| `agenda[].color` | `#RRGGBB`, or `null` for the device's own. |
+| `agenda[].color` | The person's color in the app's light mode, `#RRGGBB`, or `null` for the device's own. |
+| `agenda[].color_dark` | The person's color in the app's dark mode, `#RRGGBB`, or `null` (or left out) for `color` in both. |
 
-The colors are light-theme swatches. In a dark theme the device may darken them or use them only as
-an accent.
+**Colors.** The device draws a person's tasks and items in the app's own color for that person, so the
+home screen matches the app. Write the colors the app itself shows for the person (its text or accent
+color, not a pale chip background), one for each of the app's modes. The device takes `color` while its
+light theme is on and `color_dark` while a dark one is; without a `color_dark` it uses `color` on a
+dark theme too, made lighter where it would not read. A color given for the mode in force is drawn as it
+is.
+
+An item of more than one day is written on every date it covers: on the first `start` and no `end`, on
+the dates between neither, on the last `end` and no `start`. Only items of a day or longer are split;
+a shorter one is on the day it starts only, also when it ends after midnight.
 
 The file holds only what is meant to be seen on the wall: no tokens, URLs or settings.
 

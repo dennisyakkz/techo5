@@ -216,6 +216,8 @@ func (r *renderer) agendaStyle(s scene, box image.Rectangle) {
 		}
 		when := locale.AllDay(lang)
 		switch {
+		case e.Until:
+			when = untilText(e)
 		case !e.AllDay && !e.Start.After(s.now):
 			when = locale.Now(lang)
 		case !e.AllDay:

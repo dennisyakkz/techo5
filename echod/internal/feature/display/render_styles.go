@@ -787,6 +787,9 @@ func dashBareTime(hhm string) string {
 func dashWhen(e hass.Event, now time.Time) (day, hhm string) {
 	lang := screenLang()
 	start := e.Start
+	if e.Until { // today's, said by "until": a bare time would read as when it starts
+		return untilText(e), ""
+	}
 	if !e.AllDay && !start.After(now) {
 		return locale.Now(lang), ""
 	}

@@ -24,10 +24,14 @@ var calendarColors = []color.RGBA{
 	{92, 190, 178, 255},  // teal
 }
 
-// calendarColor is a calendar's color: the one picked for it in Home Assistant, kept readable, or else
-// ours, by its place among the calendars shown.
+// calendarColor is a calendar's color: the app's for its person in the theme's mode, as the app draws
+// it, or its light-mode color kept readable on a dark theme the app gives none for; or else ours, by its
+// place among the calendars shown.
 func calendarColor(order []string, cal string) color.RGBA {
-	if c, ok := home.Get().CalendarColor(cal); ok {
+	if c, mode, ok := home.Get().CalendarColor(cal, darkGround()); ok {
+		if mode {
+			return c
+		}
 		if c, ok := readableCalendarColor(c); ok {
 			return c
 		}
@@ -39,6 +43,9 @@ func calendarColor(order []string, cal string) color.RGBA {
 	}
 	return calendarColors[len(calendarColors)-1]
 }
+
+// darkGround is whether the theme in force is a dark one: its ground darker than the middle.
+func darkGround() bool { return luma(walnut.R, walnut.G, walnut.B) < 128 }
 
 // readable keeps the colors readableCalendarColor has worked out, by the color and the theme it was
 // worked out for, so a frame that draws the calendar does not work them out again.

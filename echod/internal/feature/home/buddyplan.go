@@ -134,22 +134,24 @@ func (f *Feature) CalendarSources() []string {
 	return ids
 }
 
-// CalendarColor is the color the app gives a person's items, if it gives one.
-func (f *Feature) CalendarColor(id string) (color.RGBA, bool) {
+// CalendarColor is the color the app gives a person's items in the device's theme, dark saying it is a
+// dark one, if it gives one; mode says the color is the app's own for that theme, which the screen
+// draws as it is, rather than its light one standing in on a dark theme.
+func (f *Feature) CalendarColor(id string, dark bool) (c color.RGBA, mode, ok bool) {
 	g, ok := appGlance(time.Now())
 	if !ok {
-		return color.RGBA{}, false
+		return color.RGBA{}, false, false
 	}
 	for _, d := range g.Days {
 		for _, it := range d.Agenda {
 			if personCalendar(it.Person) == id {
-				if c, ok := hexColor(it.Color); ok {
-					return c, true
+				if c, ok := hexColor(glance.Ink(it.Color, it.ColorDark, dark)); ok {
+					return c, !dark || it.ColorDark != "", true
 				}
 			}
 		}
 	}
-	return color.RGBA{}, false
+	return color.RGBA{}, false, false
 }
 
 // hexColor is a color written "#rrggbb".
@@ -178,7 +180,7 @@ func (f *Feature) EventsOn(day time.Time) ([]hass.Event, bool) {
 	events := make([]hass.Event, 0, len(d.Agenda))
 	for _, it := range d.Agenda {
 		start, end, allDay := it.Times(d, day.Location())
-		events = append(events, hass.Event{Calendar: personCalendar(it.Person), Summary: glance.Title(it.Title), Start: start, End: end, AllDay: allDay})
+		events = append(events, hass.Event{Calendar: personCalendar(it.Person), Summary: glance.Title(it.Title), Start: start, End: end, AllDay: allDay, Until: it.Until()})
 	}
 	return events, true
 }

@@ -46,12 +46,14 @@ type Day struct {
 
 // Task is one task of a day.
 type Task struct {
-	ID     string `json:"id"`
-	Title  string `json:"title"`
-	State  string `json:"state"` // StateOpen, StateDone or StateWaiting
-	Icon   string `json:"icon"`  // a Material Symbols name, as a hint
-	Color  string `json:"color"` // #RRGGBB, or empty
-	Person string `json:"person"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	State string `json:"state"` // StateOpen, StateDone or StateWaiting
+	Icon  string `json:"icon"`  // a Material Symbols name, as a hint
+	Color string `json:"color"` // #RRGGBB, or empty
+	// ColorDark is the person's color in the app's dark mode, #RRGGBB, or empty for Color in both.
+	ColorDark string `json:"color_dark"`
+	Person    string `json:"person"`
 }
 
 // The states of a task.
@@ -64,11 +66,26 @@ const (
 // Item is one agenda item of a day.
 type Item struct {
 	Title  string `json:"title"`
-	Start  string `json:"start"` // HH:MM, local, or empty for an item with no time (all day)
+	Start  string `json:"start"` // HH:MM, local, or empty: all day, or with End the last day of a longer item
 	End    string `json:"end"`   // HH:MM, or empty
 	Person string `json:"person"`
 	Color  string `json:"color"` // #RRGGBB, or empty for the device's own
+	// ColorDark is the color in the app's dark mode, #RRGGBB, or empty for Color in both.
+	ColorDark string `json:"color_dark"`
 }
+
+// Ink is the color to draw with in the device's theme, dark saying it is a dark one: the app's color for
+// that mode, its light one where it gives no dark one, or empty.
+func Ink(light, dark string, darkTheme bool) string {
+	if darkTheme && dark != "" {
+		return dark
+	}
+	return light
+}
+
+// Until is whether the item is the last day of one that began on an earlier day: no start, and the time
+// it ends.
+func (it Item) Until() bool { return it.Start == "" && it.End != "" }
 
 // Parse reads a glance file's bytes, and refuses one this package cannot trust: another format, days
 // out of order or more than MaxDays, a date or a time that is not one, or a task in no known state.
@@ -149,7 +166,7 @@ func (f File) On(date time.Time) (Day, bool) {
 
 // Times is when an item of day d is, in loc: its start and end, and whether it has no time and so
 // takes the whole day. An end before the start is the next day's; an item with a start and no end
-// ends when it starts.
+// ends when it starts; one with an end and no start (Until) runs from the day's start to its end.
 func (it Item) Times(d Day, loc *time.Location) (start, end time.Time, allDay bool) {
 	day, err := time.ParseInLocation(time.DateOnly, d.Date, loc)
 	if err != nil {
@@ -158,6 +175,9 @@ func (it Item) Times(d Day, loc *time.Location) (start, end time.Time, allDay bo
 	at := func(hm string) time.Time {
 		t, _ := time.Parse("15:04", hm)
 		return time.Date(day.Year(), day.Month(), day.Day(), t.Hour(), t.Minute(), 0, 0, loc)
+	}
+	if it.Until() {
+		return day, at(it.End), false
 	}
 	if it.Start == "" {
 		return day, day.AddDate(0, 0, 1), true
