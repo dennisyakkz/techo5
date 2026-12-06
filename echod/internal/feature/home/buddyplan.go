@@ -184,10 +184,17 @@ func (f *Feature) EventsOn(day time.Time) ([]hass.Event, bool) {
 }
 
 // EventsFrom is the app's agenda items from the day holding from through the days after, as many days
-// as the app gives, soonest first.
+// as the app gives, soonest first, and those of the day before still on at from: the app puts an item
+// only on the day it starts, so one from 22:00 to 01:00 is the day before's after midnight.
 func (f *Feature) EventsFrom(from time.Time, days int) []hass.Event {
 	var events []hass.Event
 	day := time.Date(from.Year(), from.Month(), from.Day(), 0, 0, 0, 0, from.Location())
+	before, _ := f.EventsOn(day.AddDate(0, 0, -1))
+	for _, e := range before {
+		if e.End.After(from) {
+			events = append(events, e)
+		}
+	}
 	for i := range days {
 		e, _ := f.EventsOn(day.AddDate(0, 0, i))
 		events = append(events, e...)
