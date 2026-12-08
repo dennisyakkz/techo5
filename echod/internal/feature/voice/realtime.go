@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"log/slog"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -12,7 +14,9 @@ import (
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/activity"
+	"github.com/HuskerMinion/techo5/echod/internal/feature/app"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/media"
+	"github.com/HuskerMinion/techo5/echod/internal/lib/appauth"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/hass"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/llm"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/mcp"
@@ -48,14 +52,51 @@ type ToolGate interface {
 }
 
 var (
-	newGate      func() ToolGate
-	instructions = func() string { return "You are a voice assistant on a smart speaker. Answer briefly." }
+	newGate func() ToolGate
+	// instructions are what the model is told; fromApp says it is the app's server, which has its own
+	// persona and is told only about the device.
+	instructions = func(fromApp bool) string { return "You are a voice assistant on a smart speaker. Answer briefly." }
 )
 
 // SetRealtime is feature/assistant handing realtime voice its lockout and its instructions, as SetThink
 // hands the direct pipeline its thinking: it imports this package, so this one cannot import it.
-func SetRealtime(gate func() ToolGate, instr func() string) {
+func SetRealtime(gate func() ToolGate, instr func(fromApp bool) string) {
 	newGate, instructions = gate, instr
+}
+
+// The app's server (config.RealtimeApp) is the app's agent, which has tools of its own: the device's go
+// to it under appToolPrefix, so the two cannot share a name, and those it has better of its own are not
+// offered.
+const appToolPrefix = "device_"
+
+// appOwnTools are the device's tools the app's agent has its own of: the agenda is the app's.
+var appOwnTools = map[string]bool{"calendar": true}
+
+// appVoice is the app's login for its server's voice, if it has given one: read from its auth file as
+// each turn starts, so a token the app has renewed is the one used. A variable for the tests.
+var appVoice = func() (*appauth.Service, error) {
+	f, err := appauth.Read(app.Device.Auth())
+	if err != nil {
+		return nil, err
+	}
+	if f.Voice == nil {
+		return nil, errNoAppVoice
+	}
+	return f.Voice, nil
+}
+
+var errNoAppVoice = errors.New("realtime: the app has given no login for voice")
+
+// appVoiceNow is the app's voice login if it is good now, for a turn to start with.
+func appVoiceNow(now time.Time) (*appauth.Service, error) {
+	s, err := appVoice()
+	if err != nil {
+		return nil, err
+	}
+	if !s.Valid(now) {
+		return nil, errors.New("realtime: the app's login for voice has expired")
+	}
+	return s, nil
 }
 
 const (
@@ -120,16 +161,20 @@ type rtBackend struct {
 // network, and Stop, which the conversation calls on its own goroutine, needs only mu, and closes the
 // session, which ends any write waiting.
 type rtTurn struct {
-	gen    int
-	send   sync.Mutex
-	sess   rtSession
-	at     time.Time // when the session opened, for the day's count
-	gate   ToolGate  // this turn's lockout, never swapped
-	tools  map[string]mcp.Tool
-	token  string // Home Assistant's, for its tools' calls
-	cap    *time.Timer
-	saying strings.Builder
-	spoke  bool // audio of the answer has gone to the reply
+	gen   int
+	send  sync.Mutex
+	sess  rtSession
+	at    time.Time // when the session opened, for the day's count
+	gate  ToolGate  // this turn's lockout, never swapped
+	tools map[string]mcp.Tool
+	token string // Home Assistant's, for its tools' calls
+	cap   *time.Timer
+	// prefix is what the device's tools are named under for the provider (appToolPrefix), or nothing.
+	prefix string
+	// answering is an answer asked for and not yet done, which a close cancels first.
+	answering bool
+	saying    strings.Builder
+	spoke     bool // audio of the answer has gone to the reply
 }
 
 type rtSession interface {
@@ -137,6 +182,7 @@ type rtSession interface {
 	EndOfSpeech() error
 	ToolResult(callID, name, output string) error
 	Continue() error
+	Cancel() error
 	Events() <-chan realtime.Event
 	Close() error
 }
@@ -164,9 +210,14 @@ func newRealtime(post func(event)) *rtBackend {
 
 func (r *rtBackend) Name() string { return "realtime" }
 
-// Ready is whether realtime voice is set up, and has minutes left today.
+// Ready is whether realtime voice is set up, and has minutes left today; the app's server, whose limits
+// are its own, when the app has given a login for it that is good now.
 func (r *rtBackend) Ready() bool {
 	rc := config.Get().Realtime
+	if rc.FromApp() {
+		_, err := appVoiceNow(r.now())
+		return err == nil
+	}
 	return rc.Ready() && rc.SecondsLeft(r.now()) > 0
 }
 
@@ -230,13 +281,29 @@ func (r *rtBackend) open(gen int) {
 		gate = newGate()
 	}
 	t := &rtTurn{gen: gen, gate: gate, tools: map[string]mcp.Tool{}, token: rc.MCPToken}
+	dc := realtime.Config{Provider: rc.Provider, Key: rc.Key, Endpoint: rc.Endpoint, Model: rc.Model, Voice: rc.Voice}
+	fromApp := rc.FromApp()
+	if fromApp {
+		t.prefix = appToolPrefix
+		svc, err := appVoiceNow(r.now())
+		if err != nil {
+			slog.Warn("realtime: the app's server is not open to this device", "err", err)
+			r.failOpen(gen, err)
+			return
+		}
+		dc.Provider, dc.Endpoint, dc.Key, dc.Model, dc.Voice = realtime.App, svc.URL, svc.Token, "", ""
+	}
 
 	var fns []realtime.Function
 	seen := map[string]bool{}
 	if gate != nil {
 		for _, d := range gate.Tools() {
-			seen[d.Name] = true
-			fns = append(fns, realtime.Function{Name: d.Name, Description: d.Description, Parameters: d.Parameters})
+			if fromApp && appOwnTools[d.Name] {
+				continue
+			}
+			name := t.prefix + d.Name
+			seen[name] = true
+			fns = append(fns, realtime.Function{Name: name, Description: d.Description, Parameters: d.Parameters})
 		}
 	}
 	for _, ht := range r.haTools(rc.MCPToken) {
@@ -256,10 +323,8 @@ func (r *rtBackend) open(gen int) {
 			Parameters: ht.InputSchema})
 	}
 
-	sess, err := r.dial(ctx, realtime.Config{
-		Provider: rc.Provider, Key: rc.Key, Endpoint: rc.Endpoint, Model: rc.Model, Voice: rc.Voice,
-		Instructions: instructions(), Functions: fns,
-	})
+	dc.Instructions, dc.Functions = instructions(fromApp), fns
+	sess, err := r.dial(ctx, dc)
 	r.mu.Lock()
 	if r.gen != gen {
 		r.mu.Unlock()
@@ -270,12 +335,23 @@ func (r *rtBackend) open(gen int) {
 	}
 	if err != nil {
 		r.mu.Unlock()
-		slog.Warn("realtime: the session could not be opened", "provider", rc.Provider, "err", err)
+		var refused *realtime.RefusedError
+		switch {
+		case fromApp && errors.As(err, &refused) && refused.Status == http.StatusUnauthorized:
+			slog.Warn("realtime: the app's server did not take the app's login", "err", err)
+		case fromApp && errors.As(err, &refused) && refused.Status == http.StatusServiceUnavailable:
+			slog.Warn("realtime: voice is off on the app's server", "err", err)
+		default:
+			slog.Warn("realtime: the session could not be opened", "provider", rc.Provider, "err", err)
+		}
 		r.post(event{kind: evError, code: "realtime-failed", msg: err.Error()})
 		return
 	}
 	t.sess, t.at = sess, r.now()
-	limit := min(realtimeTurn, time.Duration(rc.SecondsLeft(t.at))*time.Second)
+	limit := realtimeTurn
+	if !fromApp {
+		limit = min(limit, time.Duration(rc.SecondsLeft(t.at))*time.Second)
+	}
 	t.cap = time.AfterFunc(limit, func() {
 		r.mu.Lock()
 		stale := r.gen != gen
@@ -299,11 +375,24 @@ func (r *rtBackend) open(gen int) {
 		_ = sess.Audio(pre)
 	}
 	if ended {
+		r.mu.Lock()
+		t.answering = true
+		r.mu.Unlock()
 		_ = sess.EndOfSpeech()
 	}
 	t.send.Unlock()
 	slog.Info("realtime: session open", "provider", rc.Provider, "functions", len(fns))
 	safe.Go("realtime events", func() { r.pump(t) })
+}
+
+// failOpen is turn gen's session not opened, for err, unless the turn is over already.
+func (r *rtBackend) failOpen(gen int, err error) {
+	r.mu.Lock()
+	stale := r.gen != gen
+	r.mu.Unlock()
+	if !stale {
+		r.post(event{kind: evError, code: "realtime-failed", msg: err.Error()})
+	}
 }
 
 // sending is the open turn, to send to under its send lock, or nil, the frame kept, while none is open.
@@ -342,6 +431,9 @@ func (r *rtBackend) End() error {
 	if t == nil {
 		return nil
 	}
+	r.mu.Lock()
+	t.answering = true
+	r.mu.Unlock()
 	t.send.Lock()
 	defer t.send.Unlock()
 	return t.sess.EndOfSpeech()
@@ -365,6 +457,11 @@ func (r *rtBackend) closeLocked() {
 	}
 	if t.cap != nil {
 		t.cap.Stop()
+	}
+	if t.answering {
+		// Not under t.send, which a write waiting on the network holds: the close that follows ends that
+		// write, and a cancel that does not get through is as good as the close.
+		_ = t.sess.Cancel()
 	}
 	_ = t.sess.Close()
 	now := r.now()
@@ -428,13 +525,24 @@ func (r *rtBackend) pump(t *rtTurn) {
 			_ = t.sess.Continue()
 			t.send.Unlock()
 		case realtime.Empty:
+			r.mu.Lock()
+			t.answering = false
+			r.mu.Unlock()
 			// Nothing was heard: the turn ends as any turn that heard nothing does.
 			r.postFor(t, event{kind: evHeard, text: ""})
 			r.postFor(t, event{kind: evRunEnd})
 		case realtime.Done, realtime.Interrupt:
 			r.finish(t)
 		case realtime.Failed:
-			slog.Warn("realtime: the session failed", "err", e.Err)
+			var refused *realtime.RefusedError
+			switch {
+			case errors.As(e.Err, &refused) && refused.Status == http.StatusUnauthorized:
+				slog.Warn("realtime: the app's server did not take the app's login", "err", e.Err)
+			case errors.As(e.Err, &refused) && refused.Status == http.StatusServiceUnavailable:
+				slog.Warn("realtime: voice is off on the app's server", "err", e.Err)
+			default:
+				slog.Warn("realtime: the session failed", "err", e.Err)
+			}
 			if !r.current(t) {
 				return
 			}
@@ -449,6 +557,7 @@ func (r *rtBackend) pump(t *rtTurn) {
 // it.
 func (r *rtBackend) finish(t *rtTurn) {
 	r.mu.Lock()
+	t.answering = false
 	said := strings.TrimSpace(t.saying.String())
 	t.saying.Reset()
 	spoke := t.spoke
@@ -555,6 +664,13 @@ func (r *rtBackend) call(t *rtTurn, name, args string) string {
 
 	ht, fromHA := t.tools[name]
 	if !fromHA {
+		if t.prefix != "" {
+			own, ok := strings.CutPrefix(name, t.prefix)
+			if !ok {
+				return "error: there is no tool called " + name
+			}
+			name = own
+		}
 		var tc llm.ToolCall
 		tc.Function.Name, tc.Function.Arguments = name, args
 		out := t.gate.Run(tc)

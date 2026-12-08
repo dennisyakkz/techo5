@@ -30,6 +30,9 @@ const (
 	OpenAI = "openai"
 	XAI    = "xai"
 	Gemini = "gemini"
+	// App is the server of the app on the device (feature/app), which speaks OpenAI's events: its address
+	// and its login come from the app (lib/appauth), as Endpoint and Key, never from the setup page.
+	App = "app"
 )
 
 // Function is a function the model may call.
@@ -64,7 +67,7 @@ const (
 	Done      = "done"      // the answer is finished
 	Empty     = "empty"     // nothing was heard: there is nothing to answer
 	Failed    = "failed"    // the session failed (Err)
-	Interrupt = "interrupt" // the provider ended its answer early (the device never asks it to)
+	Interrupt = "interrupt" // the answer ended early: the provider's doing, or a Cancel
 )
 
 // Event is something from the session.
@@ -86,6 +89,8 @@ type codec interface {
 	audio(pcm16k []int16) any
 	endOfSpeech() []any
 	toolResult(callID, name, output string) []any
+	// cancel is what stops the answer being made, where the provider has a way to say so.
+	cancel() []any
 	// goOn is what has the model go on once every call's result is in; nothing where it goes on by itself.
 	goOn() []any
 	// ready is whether a message says the session is set up, for a provider that says so (Gemini); a
@@ -118,6 +123,18 @@ const (
 	dialWithin = 15 * time.Second
 )
 
+// RefusedError is a provider that would not serve the connection: 401 for a login it does not take, 503
+// for a service that is off. As an HTTP status at the handshake, or from the app's server, which takes the
+// connection first, as an error and a close code of 4000 and the status.
+type RefusedError struct {
+	Provider string
+	Status   int
+}
+
+func (e *RefusedError) Error() string {
+	return fmt.Sprintf("realtime: %s answered %d %s", e.Provider, e.Status, http.StatusText(e.Status))
+}
+
 // ErrNoKey is a provider asked for with no key and no endpoint of its own.
 var ErrNoKey = errors.New("realtime: no key")
 
@@ -137,7 +154,7 @@ func Dial(ctx context.Context, c Config) (*Session, error) {
 	conn, resp, err := d.DialContext(ctx, addr, header)
 	if err != nil {
 		if resp != nil {
-			return nil, fmt.Errorf("realtime: %s answered %s", c.Provider, resp.Status)
+			return nil, &RefusedError{Provider: c.Provider, Status: resp.StatusCode}
 		}
 		return nil, fmt.Errorf("realtime: %s: %w", c.Provider, scrub(err, c.Key))
 	}
@@ -189,6 +206,8 @@ func codecFor(provider string) (codec, error) {
 		return openAI{base: "wss://api.x.ai/v1/realtime", defaultModel: "grok-voice", defaultVoice: "Ara"}, nil
 	case Gemini:
 		return &gemini{heard: new(strings.Builder)}, nil
+	case App:
+		return openAI{app: true}, nil
 	}
 	return nil, fmt.Errorf("realtime: not a provider: %q", provider)
 }
@@ -230,6 +249,17 @@ func (s *Session) EndOfSpeech() error {
 // response that made them is answered.
 func (s *Session) ToolResult(callID, name, output string) error {
 	for _, m := range s.codec.toolResult(callID, name, output) {
+		if err := s.write(m); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Cancel asks the provider to stop the answer it is making, ahead of closing: a server that keeps the
+// conversation by its connection ends the turn cleanly.
+func (s *Session) Cancel() error {
+	for _, m := range s.codec.cancel() {
 		if err := s.write(m); err != nil {
 			return err
 		}
@@ -283,12 +313,25 @@ func (s *Session) readLoop() {
 			select {
 			case <-s.closed:
 			default:
-				emit(Event{Kind: Failed, Err: err})
+				emit(Event{Kind: Failed, Err: closeReason(err)})
 			}
 			return
 		}
 		s.codec.read(msg, emit)
 	}
+}
+
+// closeReason is why the connection closed: the app's server's refusals, a close code of 4000 and the
+// HTTP status, as the refusals at the handshake they stand for; any other as it came.
+func closeReason(err error) error {
+	var ce *websocket.CloseError
+	if errors.As(err, &ce) {
+		switch ce.Code {
+		case 4000 + http.StatusUnauthorized, 4000 + http.StatusServiceUnavailable:
+			return &RefusedError{Provider: App, Status: ce.Code - 4000}
+		}
+	}
+	return err
 }
 
 // scrub takes a key out of an error, which can quote the address it was in.

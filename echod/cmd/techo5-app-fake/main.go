@@ -40,6 +40,7 @@ import (
 	"time"
 
 	"github.com/HuskerMinion/techo5/echod/internal/feature/app"
+	"github.com/HuskerMinion/techo5/echod/internal/lib/appauth"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/glance"
 )
 
@@ -101,6 +102,7 @@ func main() {
 		sock = files.Socket
 		log.Printf("running %s from %s; its output is in %s", *appPath, files.Current(), files.Log())
 		go watchGlance(ctx, files.Glance())
+		go watchAuth(ctx, files.Auth())
 	case sock == "":
 		log.Fatal("give -app to run an app, or -socket for one started by hand")
 	default:
@@ -309,6 +311,37 @@ func (s *screen) serveSend(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rw.WriteHeader(204)
+}
+
+// watchAuth reads the app's auth file as the device does, and says what the device makes of it each time
+// that changes: whether voice could use it, and until when, never the token (docs/app-screen-protocol.md,
+// "The auth file").
+func watchAuth(ctx context.Context, path string) {
+	said := ""
+	for ctx.Err() == nil {
+		f, err := appauth.Read(path)
+		var say string
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			say = "auth: no file; voice from the app's server is off"
+		case err != nil:
+			say = fmt.Sprintf("auth: refused, voice from the app's server is off: %v", err)
+		case f.Voice == nil:
+			say = "auth: no voice login; voice from the app's server is off"
+		case !f.Voice.Valid(time.Now()):
+			say = fmt.Sprintf("auth: the voice login for %s has EXPIRED (%s)", f.Voice.URL, f.Voice.ExpiresAt.Format(time.RFC3339))
+		default:
+			say = fmt.Sprintf("auth: voice at %s, good until %s", f.Voice.URL, f.Voice.ExpiresAt.Format(time.RFC3339))
+		}
+		if say != said {
+			log.Print(say)
+			said = say
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(2 * time.Second):
+		}
+	}
 }
 
 // watchGlance reads the app's glance file as the device does, and says what the device makes of it each

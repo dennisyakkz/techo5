@@ -6,12 +6,15 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
+	"github.com/HuskerMinion/techo5/echod/internal/feature/app"
+	"github.com/HuskerMinion/techo5/echod/internal/lib/appauth"
 )
 
 func init() { saves["realtime"] = saveRealtime }
@@ -20,6 +23,33 @@ func init() { saves["realtime"] = saveRealtime }
 const realtimeSlots = 2
 
 var providerNames = map[string]string{"openai": "OpenAI", "xai": "xAI (Grok)", "gemini": "Google (Gemini)"}
+
+// providerName is a provider as the page says it: the app's server in the page's language.
+func providerName(p string) (string, bool) {
+	if p == config.RealtimeApp {
+		return tr("web_realtime_provider_app"), true
+	}
+	n, ok := providerNames[p]
+	return n, ok
+}
+
+// appOffered is whether the app's server is a choice: on a device with an app, or chosen already.
+var appOffered = func(rt config.Realtime) bool {
+	if rt.FromApp() {
+		return true
+	}
+	_, err := os.Stat(app.Device.Current())
+	return err == nil
+}
+
+// appLogin is the app's login for voice, as its auth file has it now; never shown, only when it ends.
+var appLogin = func() *appauth.Service {
+	f, err := appauth.Read(app.Device.Auth())
+	if err != nil {
+		return nil
+	}
+	return f.Voice
+}
 
 // realtimeSection is realtime voice (config.Realtime): which provider, its key and the rest, and which wake
 // word slots it answers. Neither the key nor the token is shown: each is written, or left alone. Choosing
@@ -31,17 +61,30 @@ func realtimeSection(w http.ResponseWriter, token string) {
 	fmt.Fprint(w, `<form method="post" action="/setup/save">`)
 	hidden(w, token, "realtime")
 	who := tr("web_realtime_provider_chosen")
-	if n, ok := providerNames[rt.Provider]; ok {
+	if n, ok := providerName(rt.Provider); ok {
 		who = n
 	}
 	fmt.Fprintf(w, `<p class="note">%s</p>`, trf("web_realtime_warning_s", html.EscapeString(who)))
 	fmt.Fprintf(w, `<label for="rtp">%s</label><select id="rtp" name="provider"><option value="">%s</option>`,
 		tr("web_realtime_provider"), tr("web_realtime_none"))
 	for _, p := range config.RealtimeProviders {
-		fmt.Fprintf(w, `<option value="%s"%s>%s</option>`, p, selected(rt.Provider == p), html.EscapeString(providerNames[p]))
+		if p == config.RealtimeApp && !appOffered(rt) {
+			continue
+		}
+		n, _ := providerName(p)
+		fmt.Fprintf(w, `<option value="%s"%s>%s</option>`, p, selected(rt.Provider == p), html.EscapeString(n))
 	}
 	own := trAttr("web_realtime_providers_own")
-	fmt.Fprintf(w, `</select>
+	fmt.Fprint(w, `</select>`)
+	if rt.FromApp() {
+		// What the app has given: when its login ends, never the login.
+		if l := appLogin(); l.Valid(time.Now()) {
+			fmt.Fprintf(w, `<p class="note">%s</p>`, trf("web_realtime_app_login_s", html.EscapeString(l.ExpiresAt.Local().Format("15:04"))))
+		} else {
+			fmt.Fprintf(w, `<p class="note">%s</p>`, tr("web_realtime_app_no_login"))
+		}
+	}
+	fmt.Fprintf(w, `
 	 %s
 	 <label for="rtend">%s</label>
 	 <input id="rtend" name="endpoint" value="%s" placeholder="wss://relay.home.arpa/realtime" autocomplete="off">
@@ -91,8 +134,11 @@ func realtimeSummary(c config.Config) []string {
 		return []string{tr("web_off")}
 	}
 	who := rt.Provider
-	if n, ok := providerNames[rt.Provider]; ok {
+	if n, ok := providerName(rt.Provider); ok {
 		who = n
+	}
+	if rt.FromApp() {
+		return []string{tr("web_on"), who}
 	}
 	return []string{tr("web_on"), who, trf("web_realtime_min_today_d_d", usedMinutes(rt), rt.Daily())}
 }
@@ -119,6 +165,9 @@ func saveRealtime(r *http.Request) string {
 	provider, endpoint := v("provider"), v("endpoint")
 	if provider != "" && !slices.Contains(config.RealtimeProviders, provider) {
 		return tr("web_realtime_not_a_provider")
+	}
+	if provider == config.RealtimeApp {
+		endpoint = "" // the app gives its server's address
 	}
 	if endpoint != "" {
 		u, err := url.Parse(endpoint)
@@ -163,6 +212,9 @@ func saveRealtime(r *http.Request) string {
 	}
 	if len(chosen) > 0 && !config.Get().Realtime.Ready() {
 		return tr("web_realtime_saved_not_ready")
+	}
+	if len(chosen) > 0 && provider == config.RealtimeApp && !appLogin().Valid(time.Now()) {
+		return tr("web_realtime_app_saved_no_login")
 	}
 	slog.Info("setup page: realtime voice saved", "provider", provider, "slots", chosen)
 	return ""

@@ -139,7 +139,7 @@ func TestAnOlderAppIsGreetedInItsVersion(t *testing.T) {
 	appLink = func() (app.State, string, uint64) { return app.Running, sock, 7 }
 	t.Cleanup(func() { appLink = was })
 
-	hellos := make(chan float64, 4)
+	hellos := make(chan float64, 8)
 	go func() {
 		for {
 			c, err := ln.Accept()
@@ -165,7 +165,12 @@ func TestAnOlderAppIsGreetedInItsVersion(t *testing.T) {
 	f := &Feature{}
 	f.Stream(8, 8)
 	t.Cleanup(f.Close)
-	for i, want := range []float64{app.Protocol, 1} {
+	// Greeted down from this version, one at a time, to the app's.
+	var wants []float64
+	for v := app.Protocol; v >= 1; v-- {
+		wants = append(wants, float64(v))
+	}
+	for i, want := range wants {
 		select {
 		case v := <-hellos:
 			if v != want {

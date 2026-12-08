@@ -1,6 +1,6 @@
 # The app screen protocol
 
-**Protocol version 2.** What changed since version 1 is under [Versions](#versions).
+**Protocol version 3.** What changed since earlier versions is under [Versions](#versions).
 
 The Show can run one app of your own beside the daemon. It is a single program kept on the data
 partition. It draws the screen's Dashboard page and takes the touches and keys on it. The daemon
@@ -47,6 +47,7 @@ system update and a switch of system slots leave it alone.
 | `data/` | The app's own: its settings, its cache, anything kept between runs. It is the app's working directory and `$HOME`. Nothing else writes there. |
 | `share/` | What the app publishes for the daemon to read. Only the app writes here; the daemon only reads. The daemon creates it, mode 0755, before each start. |
 | `share/glance.json` | The app's glance file (see [The glance file](#the-glance-file)). May be missing. |
+| `share/auth.json` | The logins the app shares with the device, mode 0600 (see [The auth file](#the-auth-file)). May be missing. |
 | `app.log` | What the app writes to standard output and standard error. At 1 MB it is moved to `app.log.1` and started again. |
 
 The socket the app listens on is `/run/techo5-app.sock`. It is in `/run`, so it goes with every
@@ -71,7 +72,7 @@ added to the daemon's own:
 
 | Variable | Value |
 |---|---|
-| `TECHO5_APP_PROTOCOL` | This protocol's version: `2`. |
+| `TECHO5_APP_PROTOCOL` | This protocol's version: `3`. |
 | `TECHO5_APP_SOCKET` | The socket to listen on. |
 | `TECHO5_APP_DATA` | The app's data directory (also `$HOME` and the working directory). |
 | `TECHO5_APP_SHARE` | The `share/` directory. An app reads the path from here and never hard-codes it. |
@@ -339,7 +340,89 @@ The file holds only what is meant to be seen on the wall: no tokens, URLs or set
 `techo5-app-fake` reads the file as the device does and logs what it makes of it each time it
 changes: what it would show, or why it would show nothing.
 
-## What version 2 does not have
+## The auth file
+
+From version 3 the app may write `share/auth.json`: the logins it shares with the device for services
+of its own server. The device uses them in place of a key typed on its setup page, so the person signs in
+once, in the app. The one service now is **voice**: the device's realtime voice, answered by the app's
+server (see the device's setup guide, "Realtime voice").
+
+**Writing (the app):**
+
+- Write it whole to a temporary file in `share/`, mode **0600**, and rename it into place. The device
+  does not read a file others than its owner can read: a token in it may have been seen.
+- At most 16 KB, UTF-8 JSON.
+- Share a token made for the device, never the app's own login: one that only the service it is for
+  takes, for this device and the person the app is signed in as, that the server can revoke, and that
+  expires within hours. Renew it well before it expires (at half its life, say) and write the file again.
+- Remove the service, or the file, when there is none to give: signed out, another server, or the
+  service off at the server.
+- An app on version 1 or 2 writes no auth file.
+
+**Reading (the daemon):**
+
+- It reads the file when it needs a service, so a renewed token is used from the next turn on. It never
+  writes it, and never logs, shows or exports a token from it: its setup page says only until when the
+  login is good.
+- No file, one that others can read, one that does not parse, a `format` it does not know, or a service
+  that breaks a rule below: that service is not there. Fields it does not know are ignored.
+- A token that expires within 30 seconds is taken as expired: a turn has to be able to open with it.
+
+**Format 1:**
+
+```json
+{
+  "format": 1,
+  "app": "Buddyplan",
+  "voice": {
+    "url": "wss://planner.example/api/voice/realtime",
+    "token": "opaque",
+    "expires_at": "2026-12-08T15:00:00+01:00"
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | The auth format's version. Only a change that breaks a reader raises it. |
+| `app` | The app's name. |
+| `voice` | The voice service, or `null` (or left out) for none. |
+| `voice.url` | Where the device connects: a `wss://` address with no user or password in it. |
+| `voice.token` | Sent as `Authorization: Bearer <token>` when the device connects. One line, at most 4 KB, no spaces or control characters. |
+| `voice.expires_at` | When the token stops working: RFC 3339. Required. |
+
+**The voice service** speaks a subset of OpenAI's Realtime API over the WebSocket, one connection per
+conversation:
+
+- **Device to server:**
+  - `session.update` once, first: the device's instructions (facts about the device, for the server to
+    add after its own), `audio/pcm` at 24 kHz both ways, `turn_detection: null`, and the device's tools
+    as `type: function`, each named `device_...` (and, where the device has a token for Home
+    Assistant's MCP server, Home Assistant's tools under their own names, `Hass...` and the like). No
+    model, voice or transcription is named: those are the server's.
+  - `input_audio_buffer.append` with base64 16-bit mono PCM, as the person speaks.
+  - `input_audio_buffer.commit` and `response.create` when the device decides the person has finished.
+  - `conversation.item.create` with a `function_call_output`, and `response.create` once every call of
+    a response is answered.
+  - `response.cancel` when the answer is stopped (the stop word, the button, another wake word), just
+    before the connection closes.
+- **Server to device:**
+  - `conversation.item.input_audio_transcription.completed`: what was heard.
+  - `response.output_audio.delta`: the answer's speech, as it is made.
+  - `response.output_audio_transcript.delta` and `.done`: the answer's words.
+  - `response.output_item.done` with a `function_call` for one of the device's tools.
+  - `response.done` with status `completed`, `cancelled` or `failed`, and `error`.
+- A follow-up the device listens for after an answer goes on the same connection: another commit and
+  response. The device closes the connection when the conversation ends.
+- A server that will not serve the connection says so in one of two ways, and the device then says it
+  cannot answer, as for any assistant that fails:
+  - at the handshake, with HTTP 401 for a token it does not take and 503 while the service is off;
+  - or, once it has taken the connection, with an `error` (`invalid_token` or `voice_unavailable`) and
+    a close code of 4401 or 4503.
+- An `error` `no_audio` (an answer asked for with no audio) is taken as nothing heard. Any other
+  `error` ends the conversation.
+
+## What version 3 does not have
 
 These are not there yet. An app must not depend on them:
 
@@ -365,6 +448,9 @@ The app's side never changes the protocol on its own. When it needs something ne
 
 ## Versions
 
+- **3:** [the auth file](#the-auth-file), `share/auth.json`, with the login for the voice service. Nothing
+  else changed. An app on version 2 or 1 still runs: it refuses the version 3 hello, and is greeted with
+  the version before.
 - **2:** the `share/` directory, `TECHO5_APP_SHARE` and [the glance file](#the-glance-file). The socket
   did not change. An app on version 1 still runs: it refuses the version 2 hello, and is greeted with
   version 1's.
@@ -386,8 +472,10 @@ techo5-app-fake -app ./path/to/app                         # then open http://12
 - The app runs from `./app-fake/bin/app`, copied there at every start. Its data is in
   `./app-fake/data` and its output in `./app-fake/app.log`.
 - `-size 960x480` is a Show 5.
-- `-protocol 1` says version 1 in the hello, as to an app that refused version 2.
+- `-protocol 2` (or `1`) says that version in the hello, as to an app that refused the newer one.
 - `-socket path` connects to an app started by hand, for example under a debugger with
   `TECHO5_APP_SOCKET=path`.
 
-The fake checks what the app sends as the device does, and logs what the device would refuse.
+The fake checks what the app sends as the device does, and logs what the device would refuse. It also
+logs what the device makes of `share/glance.json` and `share/auth.json` each time they change (never the
+token).

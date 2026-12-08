@@ -17,11 +17,17 @@ type openAI struct {
 	// transcribe is the model that writes down what was heard: OpenAI's own. xAI is sent none, and
 	// writes it down by itself.
 	transcribe string
+	// app is the app's server (App): its address and login are the app's, and it chooses its own model,
+	// voice and transcription, so none is named.
+	app bool
 }
 
 const openAIRate = 24000
 
 func (o openAI) address(c Config) (string, http.Header, error) {
+	if o.app && c.Endpoint == "" {
+		return "", nil, errors.New("realtime: the app has given no address for voice")
+	}
 	addr, keyOK, err := endpoint(c, o.base)
 	if err != nil {
 		return "", nil, err
@@ -34,9 +40,11 @@ func (o openAI) address(c Config) (string, http.Header, error) {
 	if model == "" {
 		model = o.defaultModel
 	}
-	q := u.Query()
-	q.Set("model", model)
-	u.RawQuery = q.Encode()
+	if model != "" {
+		q := u.Query()
+		q.Set("model", model)
+		u.RawQuery = q.Encode()
+	}
 	h := http.Header{}
 	switch {
 	case c.Key != "" && keyOK:
@@ -60,6 +68,10 @@ func (o openAI) setup(c Config) []any {
 		}
 		tools = append(tools, map[string]any{"type": "function", "name": f.Name, "description": f.Description, "parameters": params})
 	}
+	output := map[string]any{"format": map[string]any{"type": "audio/pcm", "rate": openAIRate}}
+	if voice != "" {
+		output["voice"] = voice
+	}
 	input := map[string]any{
 		"format":         map[string]any{"type": "audio/pcm", "rate": openAIRate},
 		"turn_detection": nil, // the device says when somebody has finished
@@ -73,11 +85,8 @@ func (o openAI) setup(c Config) []any {
 			"type":         "realtime",
 			"instructions": c.Instructions,
 			"audio": map[string]any{
-				"input": input,
-				"output": map[string]any{
-					"format": map[string]any{"type": "audio/pcm", "rate": openAIRate},
-					"voice":  voice,
-				},
+				"input":  input,
+				"output": output,
 			},
 			"tools":       tools,
 			"tool_choice": "auto",
@@ -101,6 +110,8 @@ func (o openAI) toolResult(callID, name, output string) []any {
 		"type": "function_call_output", "call_id": callID, "output": output,
 	}}}
 }
+
+func (o openAI) cancel() []any { return []any{map[string]any{"type": "response.cancel"}} }
 
 // goOn asks for the next response: one, after all of a response's calls are answered, since a second
 // while one is going is refused.
@@ -187,6 +198,20 @@ func (o openAI) read(msg []byte, emit func(Event)) {
 			}
 		}
 	case "error":
+		if o.app {
+			// The app's server takes every connection, and says so in an error when it will not serve it.
+			switch m.Error.Code {
+			case "invalid_token":
+				emit(Event{Kind: Failed, Err: &RefusedError{Provider: App, Status: http.StatusUnauthorized}})
+				return
+			case "voice_unavailable":
+				emit(Event{Kind: Failed, Err: &RefusedError{Provider: App, Status: http.StatusServiceUnavailable}})
+				return
+			case "no_audio":
+				emit(Event{Kind: Empty})
+				return
+			}
+		}
 		if m.Error.Code == "input_audio_buffer_commit_empty" {
 			// Nothing was heard: said so, and the session is ended rather than left to answer silence.
 			emit(Event{Kind: Empty})

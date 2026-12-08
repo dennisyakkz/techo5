@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
+	"github.com/HuskerMinion/techo5/echod/internal/lib/appauth"
 )
 
 func saveRT(v url.Values) string {
@@ -69,5 +71,42 @@ func TestRealtimeForm(t *testing.T) {
 	_ = saveRT(url.Values{"provider": {"gemini"}, "minutes": {"20"}})
 	if config.Get().Realtime.Key != "" {
 		t.Error("the key went on to another provider")
+	}
+}
+
+// The app's server is offered where there is an app, takes no address of its own, and the page says
+// until when the app's login is good, never the login; with none, it says so, saved and shown.
+func TestRealtimeFormWithTheAppsServer(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
+	var login *appauth.Service
+	wasOffered, wasLogin := appOffered, appLogin
+	appOffered = func(config.Realtime) bool { return true }
+	appLogin = func() *appauth.Service { return login }
+	t.Cleanup(func() { appOffered, appLogin = wasOffered, wasLogin })
+
+	if p := saveRT(url.Values{"provider": {"app"}, "endpoint": {"wss://elsewhere.example"}, "key": {"sk-x"}, "minutes": {"20"}, "slot0": {"yes"}}); p != tr("web_realtime_app_saved_no_login") {
+		t.Errorf("saved with no login: %q", p)
+	}
+	if rt := config.Get().Realtime; rt.Provider != "app" || rt.Endpoint != "" || !config.Get().Wake.Words[0].Realtime {
+		t.Fatalf("%+v", rt)
+	}
+	page := func() string {
+		w := httptest.NewRecorder()
+		realtimeSection(w, "token")
+		return w.Body.String()
+	}
+	if body := page(); !strings.Contains(body, tr("web_realtime_app_no_login")) || !strings.Contains(body, `value="app" selected`) {
+		t.Error("the page does not say the app has given no login")
+	}
+	login = &appauth.Service{URL: "wss://planner.example/v", Token: "tok-123", ExpiresAt: time.Now().Add(time.Hour)}
+	if p := saveRT(url.Values{"provider": {"app"}, "minutes": {"20"}, "slot0": {"yes"}}); p != "" {
+		t.Errorf("saved with a login: %q", p)
+	}
+	body := page()
+	if strings.Contains(body, "tok-123") || strings.Contains(body, "planner.example") {
+		t.Error("the page shows the app's login")
+	}
+	if !strings.Contains(body, login.ExpiresAt.Local().Format("15:04")) {
+		t.Error("the page does not say until when the login is good")
 	}
 }

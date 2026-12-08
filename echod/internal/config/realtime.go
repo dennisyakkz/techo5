@@ -7,7 +7,10 @@ import "time"
 // coming back as speech. Nothing uses it until a slot is chosen for it (WakeWord.Realtime), on the setup
 // page; Home Assistant has no switch for it.
 type Realtime struct {
-	Provider string `json:"provider,omitempty"` // openai, xai or gemini
+	// Provider is openai, xai or gemini, or app: the server of the app on the device, whose address and
+	// login the app gives (lib/appauth), so Key, Endpoint, Model and Voice are not used with it, and
+	// which keeps its own limits, so the day's minutes do not hold it.
+	Provider string `json:"provider,omitempty"`
 	Key      string `json:"key,omitempty"`
 	// Endpoint is a relay on the home network to use in place of the provider's own address, which can
 	// hold the key itself.
@@ -32,11 +35,21 @@ const (
 	MaxDailyMinutes     = 600
 )
 
-// Providers that realtime voice speaks.
-var RealtimeProviders = []string{"openai", "xai", "gemini"}
+// Providers that realtime voice speaks, the app's server last.
+var RealtimeProviders = []string{"openai", "xai", "gemini", RealtimeApp}
 
-// Ready is whether realtime voice can be used: a provider, and a key or an endpoint of its own.
+// RealtimeApp is the app's server as a provider.
+const RealtimeApp = "app"
+
+// FromApp is whether the app's server answers: its address and login are the app's to give.
+func (r Realtime) FromApp() bool { return r.Provider == RealtimeApp }
+
+// Ready is whether realtime voice is set up: a provider, and a key or an endpoint of its own; or the app's
+// server, whose login the app gives, and which is ready when it has (feature/voice).
 func (r Realtime) Ready() bool {
+	if r.FromApp() {
+		return true
+	}
 	known := false
 	for _, p := range RealtimeProviders {
 		known = known || r.Provider == p
@@ -70,6 +83,11 @@ func (w RealtimeWriter) Set(provider, endpoint, model, voice string, dailyMinute
 		r := &c.Realtime
 		if r.Provider != provider || r.Endpoint != endpoint {
 			// Another provider or another relay: the key was for the one before, and is not sent on.
+			r.Key = ""
+		}
+		if provider == RealtimeApp {
+			// The app gives its server's address; the model and the voice are its server's own.
+			endpoint, model, voice = "", "", ""
 			r.Key = ""
 		}
 		r.Provider, r.Endpoint, r.Model, r.Voice = provider, endpoint, model, voice

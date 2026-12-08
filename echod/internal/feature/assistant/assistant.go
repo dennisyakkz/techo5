@@ -23,8 +23,12 @@ import (
 func init() {
 	voice.SetThink(Get().Think)
 	// Realtime voice runs its model's calls under the same lockout, with the same instructions.
-	voice.SetRealtime(func() voice.ToolGate { return NewTurnGate() },
-		func() string { return instructions(config.Get().Brain, time.Now()) + realtimeInstructions })
+	voice.SetRealtime(func() voice.ToolGate { return NewTurnGate() }, func(fromApp bool) string {
+		if fromApp {
+			return appInstructions(time.Now(), config.Get().Realtime.MCPToken != "")
+		}
+		return instructions(config.Get().Brain, time.Now()) + realtimeInstructions
+	})
 }
 
 // rounds bounds how many times one turn may go back to the model with tool results: a model that
@@ -339,6 +343,31 @@ func run(ts []tool, call llm.ToolCall) string {
 		return out
 	}
 	return "error: there is no tool called " + call.Function.Name
+}
+
+// appInstructions are what the app's server (config.RealtimeApp) is told: only about the device, since it
+// is the app's agent, with its persona, its language and its rules, and puts these after its own. Kept
+// short: the server cuts what it is told at 4000 characters.
+func appInstructions(now time.Time, house bool) string {
+	var s strings.Builder
+	fmt.Fprintf(&s, "You are being spoken to through %q, a smart clock and speaker in the home. ", config.Get().Device.Name)
+	fmt.Fprintf(&s, "The date and time there are %s, %s, time zone %s. ", now.Format("Monday, January 2, 2006"), now.Format("15:04"), now.Location())
+	if p := config.Get().Home.Place; p.Name != "" {
+		fmt.Fprintf(&s, "It is in %s. ", p.Name)
+	}
+	s.WriteString("Everything you say is spoken aloud: answer in short sentences, with no lists, markdown, emoji ")
+	s.WriteString("or symbols. The tools whose names start with device_ act on this device itself: its timers, ")
+	s.WriteString("alarms and reminders, its radio and music, its volume, its screen, calls to the other ")
+	s.WriteString("devices in the house, and the weather where it is. Use them for those, then say briefly what you ")
+	s.WriteString("did; never say a tool did something it did not. A timer is a timer, never also an alarm. ")
+	s.WriteString("An alarm time said without morning or evening is in the morning from 4 to 11 and otherwise the ")
+	s.WriteString("next one to come; say which you chose.")
+	if house {
+		s.WriteString(" To control the house, call Home Assistant's Hass tools (HassTurnOn, HassTurnOff, " +
+			"HassLightSet and the like) with the name of the device or area you were told, directly; read " +
+			"the house's state (GetLiveContext) only when asked about it.")
+	}
+	return s.String()
 }
 
 // realtimeInstructions are added for realtime voice, whose model can reach Home Assistant's tools: to act

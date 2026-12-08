@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -31,7 +32,7 @@ func actAsApp() int {
 	}
 	data := os.Getenv("TECHO5_APP_DATA")
 	note := mode + " rolled_back=" + os.Getenv("TECHO5_APP_ROLLED_BACK") + "\n"
-	if share := os.Getenv("TECHO5_APP_SHARE"); share != "" && os.Getenv("TECHO5_APP_PROTOCOL") == "2" {
+	if share := os.Getenv("TECHO5_APP_SHARE"); share != "" && os.Getenv("TECHO5_APP_PROTOCOL") == strconv.Itoa(Protocol) {
 		_ = os.WriteFile(filepath.Join(share, "glance.json"), []byte(`{"format":1}`), 0o644)
 	}
 	f, _ := os.OpenFile(filepath.Join(data, "runs"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)

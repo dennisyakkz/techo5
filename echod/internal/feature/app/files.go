@@ -13,7 +13,7 @@ import (
 
 // Protocol is the version of docs/app-screen-protocol.md this daemon speaks. It goes up only with a
 // change to that document an app could notice.
-const Protocol = 2
+const Protocol = 3
 
 // OldestProtocol is the oldest version the daemon still speaks: an app that refuses Protocol's hello is
 // greeted again with each older one down to this.
@@ -57,6 +57,9 @@ func (f Files) Share() string { return filepath.Join(f.Dir, "share") }
 
 // Glance is the app's glance file, for the home screen's agenda and tasks.
 func (f Files) Glance() string { return filepath.Join(f.Share(), "glance.json") }
+
+// Auth is the app's auth file: the logins it shares for its server's services, voice's for one.
+func (f Files) Auth() string { return filepath.Join(f.Share(), "auth.json") }
 
 // Log is where what the app writes to its standard output and error goes; Log+".1" is the one before.
 func (f Files) Log() string { return filepath.Join(f.Dir, "app.log") }

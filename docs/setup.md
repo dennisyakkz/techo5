@@ -1777,9 +1777,9 @@ address, since your voice goes through it. A settings file never chooses a wake 
 voice, and one that moves it to another provider or relay leaves every wake word off it. A file saved
 before realtime voice existed leaves the device's realtime voice as it is.
 
-Each turn has a session of its own, so the model does not remember the last turn, and the device
-does not listen again after a realtime answer, even with listening after an answer set for the wake
-word: say the wake word again for the next question. The device decides when you have finished
+Each wake word opens a session of its own, so the model does not remember an earlier conversation.
+With listening after an answer set for the wake word, a follow-up goes on in the same session, so the
+model knows what was just said; the session closes when the conversation ends. The device decides when you have finished
 speaking, whatever **End of speech on the device** is set to, and at the wake word's listening limit
 what it heard so far is answered; the stop word, the action button and another wake word stop an answer as they stop any
 other. Its speech plays as any
@@ -1804,6 +1804,21 @@ at the model: a media player's title (an internet radio station names its songs)
 last notification sensor, a mail or feed sensor, a text helper, a calendar. Home Assistant hands those
 to the model with the rest of the house when it reads the house's state, which this device does not
 treat as outside words. Do not expose such entities to Assist.
+
+#### Answered by the app's server
+
+On a Show with an app that shares a login for voice (the [app screen protocol](app-screen-protocol.md),
+version 3), **Provider** offers **The app's server**. The app's own assistant then answers the wake
+word: its server hears what you say, answers with its own model and voice, and has its own tools, and
+the device's tools (timers, alarms, the radio, the volume, calls, the weather) are offered to it as well,
+named `device_...`. Nothing is typed here: the app gives the address and the login, and renews the
+login itself; the page says until when it is good, never the login. Key, relay, model and voice are not
+used, and neither are the minutes a day: the app's server keeps its own limits. Choose the wake word to
+answer with it, as for any provider.
+
+Without a login from the app (an older app, signed out, or voice off at its server) the wake word
+says it cannot answer, and the page says the app has given no login. The device's listening limit for
+the wake word should stay under 30 seconds (15 is the default): the app's server refuses longer turns.
 
 ### Replies on another speaker
 

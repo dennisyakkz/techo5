@@ -21,6 +21,7 @@ type fakeSession struct {
 	audio   int
 	ended   int
 	goOns   int
+	cancels int
 	results []string
 	closed  bool
 	events  chan realtime.Event
@@ -43,6 +44,7 @@ func (s *fakeSession) ToolResult(id, name, out string) error {
 }
 func (s *fakeSession) Continue() error               { s.mu.Lock(); s.goOns++; s.mu.Unlock(); return nil }
 func (s *fakeSession) Events() <-chan realtime.Event { return s.events }
+func (s *fakeSession) Cancel() error                 { s.mu.Lock(); s.cancels++; s.mu.Unlock(); return nil }
 func (s *fakeSession) Close() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
