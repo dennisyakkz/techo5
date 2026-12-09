@@ -43,7 +43,7 @@ mkdir -p "$out"
 		-repo "$repo" -sign-key "$key" -out "../$out" -notes "$notes"
 )
 
-files=("$out/manifest.json" "$out/manifest.json.sig" "$out/echod-arm" "$out/techo5-rootfs-athena-$version.tar.gz")
+files=("$out/manifest.json" "$out/manifest.json.sig" "$out/echod-arm" "$out/techo5-rootfs-athena-$version.tar.gz" "$out/techo5-rootfs-arm-$version.tar.gz")
 if [ -n "${DRY_RUN:-}" ]; then
 	echo "fork-release: dry run; the release's files are in $out"
 	exit 0

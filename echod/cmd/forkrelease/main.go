@@ -1,8 +1,9 @@
 // Command forkrelease builds a release of this fork on top of a release of the project
 // (docs/fork-releases.md; tools/fork-release.sh runs it).
 //
-// The fork changes only the daemon. Its release is the project release's Show 8 2nd gen (athena) root
-// filesystem with the fork's daemon in place of the project's, and a manifest signed with the fork's
+// The fork changes only the daemon. Its release is the project release's root filesystems, the Show 8
+// 2nd gen's (athena, "arm-athena") and the other Shows' ("arm": the Show 5s and the 1st gen Show 8),
+// each with the fork's daemon in place of the project's, and a manifest signed with the fork's
 // own key (internal/update firmwareKey), which is what the fork's devices check. The project's manifest
 // is believed only with the project's signature, and the rootfs only when it hashes to what that
 // manifest says.
@@ -10,8 +11,8 @@
 //	forkrelease -base v1.6.63 -version v1.6.63.1 -daemon ../bin/echod-arm -repo owner/techo5 \
 //	    -sign-key ~/.config/techo5-fork/sign.key -out ../build/fork-v1.6.63.1
 //
-// It writes into -out: techo5-rootfs-athena-<version>.tar.gz, echod-arm, manifest.json and
-// manifest.json.sig, the files the release publishes.
+// It writes into -out: techo5-rootfs-athena-<version>.tar.gz, techo5-rootfs-arm-<version>.tar.gz,
+// echod-arm, manifest.json and manifest.json.sig, the files the release publishes.
 package main
 
 import (
@@ -38,6 +39,7 @@ import (
 const (
 	projectReleases = "https://github.com/HuskerMinion/techo5/releases"
 	athenaKey       = "arm-athena"
+	showKey         = "arm"
 	daemonPath      = "usr/local/bin/techo5"
 	releasePath     = "etc/techo5-release"
 )
@@ -91,20 +93,23 @@ func run(base, version, daemon, repo, signKey, out, notes string) error {
 	if err != nil {
 		return err
 	}
-	src, ok := pm.Rootfs[athenaKey]
-	if !ok {
-		return fmt.Errorf("project release %s carries no %s rootfs", base, athenaKey)
-	}
-	cached := filepath.Join(out, "project-"+filepath.Base(src.URL))
-	if err := download(src, cached); err != nil {
-		return err
-	}
-
-	rootfsName := "techo5-rootfs-athena-" + version + ".tar.gz"
 	stamp := fmt.Sprintf("techo5 rootfs %s built %s, daemon echod version %s (fork of %s)\n",
 		version, time.Now().UTC().Format("2006-01-02T15:04Z"), version, base)
-	if err := repack(cached, filepath.Join(out, rootfsName), bin, []byte(stamp)); err != nil {
-		return err
+	rootfsNames := map[string]string{}
+	for key, board := range map[string]string{athenaKey: "athena", showKey: "arm"} {
+		src, ok := pm.Rootfs[key]
+		if !ok {
+			return fmt.Errorf("project release %s carries no %s rootfs", base, key)
+		}
+		cached := filepath.Join(out, "project-"+filepath.Base(src.URL))
+		if err := download(src, cached); err != nil {
+			return err
+		}
+		name := "techo5-rootfs-" + board + "-" + version + ".tar.gz"
+		if err := repack(cached, filepath.Join(out, name), bin, []byte(stamp)); err != nil {
+			return fmt.Errorf("%s: %w", key, err)
+		}
+		rootfsNames[key] = name
 	}
 	if err := os.WriteFile(filepath.Join(out, "echod-arm"), bin, 0o755); err != nil {
 		return err
@@ -122,8 +127,10 @@ func run(base, version, daemon, repo, signKey, out, notes string) error {
 	if m.Binaries["arm"], err = measure(filepath.Join(out, "echod-arm"), from); err != nil {
 		return err
 	}
-	if m.Rootfs[athenaKey], err = measure(filepath.Join(out, rootfsName), from); err != nil {
-		return err
+	for key, name := range rootfsNames {
+		if m.Rootfs[key], err = measure(filepath.Join(out, name), from); err != nil {
+			return err
+		}
 	}
 	if err := m.Valid(); err != nil {
 		return err

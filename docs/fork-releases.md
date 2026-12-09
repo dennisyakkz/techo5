@@ -12,9 +12,10 @@ at its first update.
   default `~/.config/techo5-fork/sign.key`, and never goes in the repository.
 - **What is still the project's:** the add-on catalog, fonts, models and the other downloads that name
   the project's releases. These are checked against the project's key (`releaseKey`), as before.
-- **Which devices:** only the Show 8 2nd gen (athena). A fork release carries athena's root filesystem
-  and the Shows' `arm` daemon, nothing for the other boards, and no installer images. A first install
-  is made with the project's installer and then moved onto the fork (see below).
+- **Which devices:** the Shows. A fork release carries the Show 8 2nd gen's root filesystem
+  (athena, `arm-athena`), the other Shows' (the Show 5s and the 1st gen Show 8, `arm`) and the Shows'
+  `arm` daemon. It has no installer images: a first install is made with the project's installer,
+  with the fork's root filesystem or moved onto the fork afterwards (see below).
 
 ## Versions
 
@@ -25,8 +26,8 @@ of the project runs on `v1.6.63.1`, and one that needs `v1.6.64` does not.
 
 ## Making a release
 
-A fork release is the project release's athena rootfs with the fork's daemon in place of the
-project's. The rest of the system (kernel, drivers, programs) is the project's, exactly as it was
+A fork release is the project release's two Show rootfs, athena's and the other Shows', with the
+fork's daemon in place of the project's. The rest of the system (kernel, drivers, programs) is the project's, exactly as it was
 released, so nothing but the daemon has to be built.
 
 1. Merge the project release into `main`: `git fetch upstream --tags && git merge vX.Y.Z`.
@@ -43,10 +44,10 @@ What the script does:
 
 - builds the daemon for the Show, stamped with the version;
 - fetches the project release's manifest and checks it against the project's key;
-- downloads athena's rootfs and checks it against that manifest;
-- replaces `usr/local/bin/techo5` and `etc/techo5-release` in it, and keeps every other entry as it is;
+- downloads both rootfs and checks them against that manifest;
+- replaces `usr/local/bin/techo5` and `etc/techo5-release` in each, and keeps every other entry as it is;
 - writes `manifest.json` and signs it, and refuses a key the daemon would not accept;
-- publishes the four files with `gh release create` as the repository's latest release, tagged at
+- publishes the five files with `gh release create` as the repository's latest release, tagged at
   HEAD.
 
 A Show checks for updates regularly and offers what it finds. It installs it by itself only
@@ -63,8 +64,15 @@ scp -O build/fork-v1.6.63.1/techo5-rootfs-athena-v1.6.63.1.tar.gz root@$DEVICE:/
 ssh root@$DEVICE '/usr/local/sbin/slotctl install /data/techo5-linux/techo5-rootfs-athena-v1.6.63.1.tar.gz && reboot'
 ```
 
-From then on it updates from the fork. Switching back to the project is the same, with a project
-release.
+On a Show 5 or a 1st gen Show 8 the file is `techo5-rootfs-arm-<version>.tar.gz`. From then on it
+updates from the fork. Switching back to the project is the same, with a project release.
+
+A Show 5 or a 1st gen Show 8 can also get the fork at its first install: the project's installer with
+the fork's rootfs and the boot image of the project release the fork is built on.
+
+```
+python3 tools/install-show.py --release v1.6.63 --rootfs build/fork-v1.6.63.6/techo5-rootfs-arm-v1.6.63.6.tar.gz ...
+```
 
 ## Replacing the key
 
