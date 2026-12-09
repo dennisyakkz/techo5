@@ -294,3 +294,41 @@ func writeWAV(path string, pcm []int16) error {
 	}
 	return os.WriteFile(path, b, 0o600)
 }
+
+// Once the speaker has talked for a while, a pause between two sentences is not the end, and a longer
+// one is, at the end of the speech; a short command still ends after Quiet.
+func TestAPauseBetweenSentences(t *testing.T) {
+	s := Default
+	s.Sentence, s.SentenceAfter = 12, 10
+	d := New(s)
+	if feed(d, tone(20, 1500), tone(10, 30), tone(10, 1500)) {
+		t.Fatal("a one-second pause between sentences ended the turn")
+	}
+	if !feed(d, tone(12, 30)) {
+		t.Fatal("1.2 s of quiet after the second sentence did not end the turn")
+	}
+	if got := d.EndedAt(); got != 40*Window {
+		t.Errorf("ended at %d samples, want the end of the speech at %d", got, 40*Window)
+	}
+	if got := d.QuietNeeded(); got != 12 {
+		t.Errorf("quiet needed %d, want 12", got)
+	}
+
+	short := New(s)
+	if !feed(short, tone(5, 1500), tone(6, 30)) {
+		t.Fatal("a short command did not end after Quiet")
+	}
+	if got := short.QuietNeeded(); got != s.Quiet {
+		t.Errorf("a short command needed %d quiet windows, want %d", got, s.Quiet)
+	}
+}
+
+// A sentence pause no longer than Quiet changes nothing.
+func TestASentencePauseBelowQuietIsIgnored(t *testing.T) {
+	s := Default
+	s.Sentence, s.SentenceAfter = 3, 10
+	d := New(s)
+	if feed(d, tone(20, 1500), tone(4, 30)) {
+		t.Fatal("ended before Quiet")
+	}
+}

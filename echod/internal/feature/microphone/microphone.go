@@ -33,6 +33,7 @@ type Microphone struct {
 	ends        *esphome.Switch
 	preroll     *esphome.Switch // the 250 ms before the wake word, with a wake sound too
 	pause       *esphome.Number // how long a pause ends a turn
+	sentence    *esphome.Number // how long a pause ends a turn spoken in sentences
 	sensitivity *esphome.Number
 }
 
@@ -122,6 +123,16 @@ func build() *Microphone {
 			Min: config.MinEndPause / 10.0, Max: config.MaxEndPause / 10.0, Step: 0.1, Unit: "s",
 			Mode: esphome.NumberBox,
 		},
+		sentence: &esphome.Number{
+			Base: esphome.Base{
+				ObjectID: "microphone_sentence_pause",
+				Name:     "Pause between sentences",
+				Icon:     "mdi:timer-sand",
+				Category: esphome.CategoryConfig,
+			},
+			Min: config.MinSentencePause / 10.0, Max: config.MaxSentencePause / 10.0, Step: 0.1, Unit: "s",
+			Mode: esphome.NumberBox,
+		},
 		sensitivity: &esphome.Number{
 			Base: esphome.Base{
 				ObjectID: "microphone_sensitivity",
@@ -147,7 +158,7 @@ func build() *Microphone {
 	for _, b := range []*esphome.Base{
 		&m.aspSelected.Base, &m.aspActive.Base,
 		&m.mixing.Base, &m.gain.Base, &m.leveling.Base, &m.cancel.Base, &m.engine.Base, &m.denoise.Base,
-		&m.ends.Base, &m.preroll.Base, &m.pause.Base, &m.sensitivity.Base,
+		&m.ends.Base, &m.preroll.Base, &m.pause.Base, &m.sentence.Base, &m.sensitivity.Base,
 	} {
 		b.DeviceID = component.DeviceMicrophone
 	}
@@ -222,6 +233,14 @@ func build() *Microphone {
 		}
 	}
 
+	m.sentence.OnCommand = func(v float32) {
+		tenths := config.Microphone{SentencePause: int(math.Round(float64(v) * 10))}.SentencePauseTenths()
+		m.sentence.Set(float32(tenths) / 10)
+		if err := config.Set().Microphone().SentencePause(tenths); err != nil {
+			slog.Error("saving the pause between sentences failed", "err", err)
+		}
+	}
+
 	m.sensitivity.OnCommand = func(v float32) {
 		m.sensitivity.Set(v)
 		source.SetSensitivity(int(v))
@@ -239,11 +258,19 @@ func build() *Microphone {
 	return m
 }
 
+// ShowPauses puts the two pauses that end a turn, as saved, on their entities: for a change made on the
+// setup page.
+func (m *Microphone) ShowPauses() {
+	c := config.Get().Microphone
+	m.pause.Set(float32(c.EndPauseTenths()) / 10)
+	m.sentence.Set(float32(c.SentencePauseTenths()) / 10)
+}
+
 func (m *Microphone) Name() string { return "microphone settings" }
 
 func (m *Microphone) Entities() []esphome.Entity {
 	return append([]esphome.Entity{m.aspSelected, m.aspActive, m.mixing, m.gain, m.leveling, m.cancel, m.engine, m.denoise, m.ends, m.preroll,
-		m.pause, m.sensitivity},
+		m.pause, m.sentence, m.sensitivity},
 		buildEntities()...)
 }
 
@@ -285,6 +312,9 @@ func (m *Microphone) Restore(c config.Config) {
 
 	m.pause.Set(float32(c.Microphone.EndPauseTenths()) / 10)
 	slog.Info("restored", "what", m.pause.ObjectID, "using", c.Microphone.EndPauseTenths())
+
+	m.sentence.Set(float32(c.Microphone.SentencePauseTenths()) / 10)
+	slog.Info("restored", "what", m.sentence.ObjectID, "using", c.Microphone.SentencePauseTenths())
 
 	m.sensitivity.Set(float32(c.Microphone.Sensitivity))
 	source.SetSensitivity(c.Microphone.Sensitivity)

@@ -30,9 +30,38 @@ type Settings struct {
 	// Speech is how many windows at or above On have to have been heard before anything can end:
 	// a cough, a door, or the tail of the wake word is not a request.
 	Speech int
+	// Sentence is how many windows in a row below Off end the turn once SentenceAfter windows have
+	// counted as the speaker: someone talking in sentences stops between two of them for longer than
+	// between words, and a short command ("stop", "yes") still ends after Quiet. 0, or less than
+	// Quiet, leaves Quiet for the whole turn.
+	Sentence int
+	// SentenceAfter is how many windows at or above On make the turn one spoken in sentences, counted
+	// only while the detector is not holding (Hold): the wake word and a wake sound are not sentences.
+	SentenceAfter int
 }
 
-// Default is what the recordings of real turns were measured at.
+// quietNeeded is how many quiet windows end the turn as it stands: Sentence once SentenceAfter windows
+// not held reach On of the loudest so far. Counted against that peak, not the one each window met:
+// before the speaker starts, the room is the loudest thing and every window of it reached On.
+func (d *Detector) quietNeeded() int {
+	s := d.s
+	if s.SentenceAfter <= 0 || s.Sentence <= s.Quiet || len(d.levels) < s.SentenceAfter {
+		return s.Quiet
+	}
+	n := 0
+	for _, l := range d.levels {
+		if l >= s.On*d.peak {
+			n++
+		}
+	}
+	if n >= s.SentenceAfter {
+		return s.Sentence
+	}
+	return s.Quiet
+}
+
+// Default is what the recordings of real turns were measured at. It has no pause between sentences of
+// its own: a voice turn sets one (feature/voice, config.Microphone).
 var Default = Settings{On: 0.5, Off: 0.3, Quiet: 6, Speech: 3}
 
 // Detector follows one turn's audio. Feed it what is sent, in any size of frame.
@@ -45,9 +74,12 @@ type Detector struct {
 
 	peak   float64 // loudest window so far
 	speech int     // windows counted as the speaker
-	quiet  int     // windows in a row below Off since the last window at or above it
+
+	levels []float64 // each window's level while not holding, when a pause between sentences is set
+	quiet  int       // windows in a row below Off since the last window at or above it
 
 	ended int // the window the turn ended at, or 0
+	need  int // the quiet windows that ended it
 
 	holding bool // windows are counted but cannot end the turn (Hold)
 }
@@ -78,6 +110,9 @@ func (d *Detector) window(rms float64) {
 	if rms >= d.s.On*d.peak {
 		d.speech++
 	}
+	if d.s.SentenceAfter > 0 && !d.holding {
+		d.levels = append(d.levels, rms)
+	}
 	// Quiet is windows in a row below Off, so any window at or above Off breaks the run - including
 	// speech softer than On, which is the speaker still talking. That is what lets EndedAt take the
 	// window before the run as the last one heard: with a window in the band between Off and On
@@ -87,8 +122,11 @@ func (d *Detector) window(rms float64) {
 	} else {
 		d.quiet = 0
 	}
-	if d.speech >= d.s.Speech && d.quiet >= d.s.Quiet && !d.holding {
-		d.ended = d.windows
+	if d.speech < d.s.Speech || d.quiet < d.s.Quiet || d.holding {
+		return
+	}
+	if need := d.quietNeeded(); d.quiet >= need {
+		d.ended, d.need = d.windows, need
 	}
 }
 
@@ -111,11 +149,20 @@ func (d *Detector) Heard() (peak, off float64, speech int) {
 // Settings are the thresholds this turn was started with.
 func (d *Detector) Settings() Settings { return d.s }
 
+// QuietNeeded is how many quiet windows end the turn as it stands: Quiet, or Sentence once the speaker
+// has been talking in sentences.
+func (d *Detector) QuietNeeded() int {
+	if d.ended > 0 {
+		return d.need
+	}
+	return d.quietNeeded()
+}
+
 // EndedAt is how far into the turn the speaker finished, in samples, or 0 if they have not: the end of
 // the last window they were heard in, which is where anything cut from this should stop.
 func (d *Detector) EndedAt() int {
 	if d.ended == 0 {
 		return 0
 	}
-	return (d.ended - d.s.Quiet) * Window
+	return (d.ended - d.need) * Window
 }

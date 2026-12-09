@@ -1417,11 +1417,19 @@ func (c *conversation) listenFor(n nextTurn) time.Duration {
 	return wakeword.MaxListen(n.slot)
 }
 
-// endpointSettings is endpoint.Default with the pause set on the device (End of speech pause): a
-// window is a tenth of a second, as the setting is.
+// sentenceAfter is how many tenths of a second of speech make a turn one spoken in sentences, which
+// then ends after the pause between sentences rather than the end of speech pause (#5 of the app's
+// requests): "stop" or "yes", with the tail of a wake word before it, is under it, a sentence over.
+const sentenceAfter = 12
+
+// endpointSettings is endpoint.Default with the pauses set on the device (End of speech pause, and
+// Pause between sentences once the speaker has talked for sentenceAfter): a window is a tenth of a
+// second, as the settings are.
 func endpointSettings() endpoint.Settings {
+	m := config.Get().Microphone
 	s := endpoint.Default
-	s.Quiet = config.Get().Microphone.EndPauseTenths()
+	s.Quiet = m.EndPauseTenths()
+	s.Sentence, s.SentenceAfter = m.SentencePauseTenths(), sentenceAfter
 	return s
 }
 
@@ -2263,7 +2271,7 @@ func (c *conversation) pump(ctx context.Context, be backend, slot int, followUp,
 				"peak", math.Round(peak),
 				"off", math.Round(off),
 				"speech", speech,
-				"quiet_needed", ep.Settings().Quiet)
+				"quiet_needed", ep.QuietNeeded())
 			if acts {
 				c.post(event{kind: evSpokeEnd, text: id})
 			}

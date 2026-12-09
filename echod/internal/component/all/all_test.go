@@ -132,6 +132,7 @@ var registered = []string{
 	"microphone_echo_canceller",
 	"microphone_end_of_speech",
 	"microphone_end_of_speech_pause",
+	"microphone_sentence_pause",
 	"microphone_gain",
 	"microphone_leveling",
 	"microphone_mixing",

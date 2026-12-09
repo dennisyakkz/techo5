@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"html"
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -11,12 +12,15 @@ import (
 	"strings"
 
 	"github.com/HuskerMinion/techo5/echod/internal/config"
+	"github.com/HuskerMinion/techo5/echod/internal/feature/microphone"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/wakeword"
 )
 
 // listeningSection is how long the device listens again after an answer, and how many times in a row:
-// Home Assistant's two settings for the first wake word, here for a device that has none.
+// Home Assistant's two settings for the first wake word, here for a device that has none. And the two
+// pauses that end a turn, which are Home Assistant entities too, here for a device away from it.
 func listeningSection(w http.ResponseWriter, token string) {
+	m := config.Get().Microphone
 	sectionOpen(w, "listening", tr("web_brain_listening_title"),
 		listeningSummary(int(wakeword.FollowUp(0).Seconds()), wakeword.FollowUps(0))...)
 	fmt.Fprint(w, `<form method="post" action="/setup/save">`)
@@ -26,9 +30,17 @@ func listeningSection(w http.ResponseWriter, token string) {
 	 <label for="fus">%s</label>
 	 <input id="fus" name="followups" type="number" min="0" max="10" value="%d">
 	 <p class="note">%s</p>
+	 <label for="ep">%s</label>
+	 <input id="ep" name="end_pause" type="number" min="%s" max="%s" step="0.1" value="%s">
+	 <label for="sp">%s</label>
+	 <input id="sp" name="sentence_pause" type="number" min="%s" max="%s" step="0.1" value="%s">
+	 <p class="note">%s</p>
 	 <p><button type="submit">%s</button></p></form>`,
 		tr("web_brain_keep_listening_for"), int(wakeword.FollowUp(0).Seconds()), tr("web_brain_times_in_a_row"), wakeword.FollowUps(0),
-		tr("web_brain_listening_note"), tr("web_save"))
+		tr("web_brain_listening_note"),
+		tr("web_brain_end_pause"), tenths(config.MinEndPause), tenths(config.MaxEndPause), tenths(m.EndPauseTenths()),
+		tr("web_brain_sentence_pause"), tenths(config.MinSentencePause), tenths(config.MaxSentencePause), tenths(m.SentencePauseTenths()),
+		tr("web_brain_pauses_note"), tr("web_save"))
 	sectionClose(w)
 }
 
@@ -45,14 +57,42 @@ func listeningSummary(seconds, times int) []string {
 	return out
 }
 
+// tenths writes tenths of a second as seconds, the way the page's number fields take them: 0.6, 1.2.
+func tenths(n int) string { return strconv.FormatFloat(float64(n)/10, 'f', 1, 64) }
+
+// pauseTenths reads a pause in seconds from the form as tenths, or false outside lo to hi tenths. A
+// field the form did not send keeps cur.
+func pauseTenths(r *http.Request, name string, cur, lo, hi int) (int, bool) {
+	v := strings.TrimSpace(strings.ReplaceAll(r.PostFormValue(name), ",", "."))
+	if v == "" {
+		return cur, true
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	n := int(math.Round(f * 10))
+	return n, err == nil && n >= lo && n <= hi
+}
+
 func saveListening(r *http.Request) string {
 	fu, err1 := strconv.Atoi(strings.TrimSpace(r.PostFormValue("followup")))
 	fus, err2 := strconv.Atoi(strings.TrimSpace(r.PostFormValue("followups")))
 	if err1 != nil || err2 != nil || fu < 0 || fu > 30 || fus < 0 || fus > 10 {
 		return tr("web_brain_listening_limits")
 	}
+	m := config.Get().Microphone
+	ep, ok1 := pauseTenths(r, "end_pause", m.EndPauseTenths(), config.MinEndPause, config.MaxEndPause)
+	sp, ok2 := pauseTenths(r, "sentence_pause", m.SentencePauseTenths(), config.MinSentencePause, config.MaxSentencePause)
+	if !ok1 || !ok2 {
+		return tr("web_brain_pauses_limits")
+	}
 	wakeword.Get().SetFollowUp(0, fu)
 	wakeword.Get().SetFollowUps(0, fus)
+	if err := config.Set().Microphone().EndPause(ep); err != nil {
+		slog.Error("saving the end of speech pause failed", "err", err)
+	}
+	if err := config.Set().Microphone().SentencePause(sp); err != nil {
+		slog.Error("saving the pause between sentences failed", "err", err)
+	}
+	microphone.Get().ShowPauses()
 	return ""
 }
 

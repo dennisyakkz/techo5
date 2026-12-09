@@ -1478,6 +1478,15 @@ speaking detection** to **Relaxed**, 1.25 seconds. In a quiet room nothing longe
 effect with Home Assistant. With realtime voice and voice without Home Assistant it applies to every
 turn.
 
+**Pause between sentences** (0.6 to 3 seconds, 1.2 by default; beside **End of speech pause** in Home
+Assistant) takes over from it once you have spoken for more than about a second: someone talking in
+sentences stops between two of them for longer than between words, and a request said in two sentences
+was cut at the first. A short command ("stop", "yes") still ends after the end of speech pause. Set
+lower than the end of speech pause, the end of speech pause applies to the whole turn. It applies where
+the end of speech pause does. Both pauses are also on the setup page (Voice tab, **Listening**), for a
+device away from its Home Assistant. The log line **end of speech heard here** shows the one a turn
+waited for as `quiet_needed`, in tenths of a second.
+
 **Microphone pre-roll with wake sound** is a switch in Home Assistant (the device's microphone
 settings), off by default, for a request said in one breath with the wake word. With a wake sound, a request starts
 where the wake word was heard, so the end of the word stays out of it. The device hears the word a

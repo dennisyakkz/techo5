@@ -45,6 +45,12 @@ type Microphone struct {
 	// television's words keep from ending.
 	EndPause int `json:"end_pause,omitempty"`
 
+	// SentencePause is how long the speaker has to stay quiet before the device ends a turn once they
+	// have been talking for a second or more, in tenths of a second; 0 is DefaultSentencePause. A pause
+	// between two sentences is longer than one between words, and a short command keeps EndPause. Less
+	// than EndPause leaves EndPause for the whole turn.
+	SentencePause int `json:"sentence_pause,omitempty"`
+
 	// PrerollWithSound sends a turn the 250 ms before the wake word was heard even when a wake sound
 	// plays, as a turn with no sound gets them. Off, which is the default, a turn with a sound starts
 	// where the word was heard, so the end of the wake word is not taken for the start of the request
@@ -96,6 +102,11 @@ const (
 	DefaultEndPause = 6
 	MinEndPause     = 6
 	MaxEndPause     = 20
+
+	// The pause between sentences, and how far it can be set.
+	DefaultSentencePause = 12
+	MinSentencePause     = 6
+	MaxSentencePause     = 30
 )
 
 func defaultMicrophone() Microphone {
@@ -232,6 +243,26 @@ func (w MicrophoneWriter) PrerollWithSound(v bool) error {
 // second.
 func (w MicrophoneWriter) EndPause(tenths int) error {
 	return w.st.Update(func(c *Config) { c.Microphone.EndPause = tenths })
+}
+
+// SentencePause is how long the speaker has to stay quiet before the device ends a turn once they have
+// been talking for a while, in tenths of a second.
+func (w MicrophoneWriter) SentencePause(tenths int) error {
+	return w.st.Update(func(c *Config) { c.Microphone.SentencePause = tenths })
+}
+
+// SentencePauseTenths is SentencePause with the default for none and within the range a number can be
+// set to.
+func (m Microphone) SentencePauseTenths() int {
+	switch {
+	case m.SentencePause == 0:
+		return DefaultSentencePause
+	case m.SentencePause < MinSentencePause:
+		return MinSentencePause
+	case m.SentencePause > MaxSentencePause:
+		return MaxSentencePause
+	}
+	return m.SentencePause
 }
 
 // EndPauseTenths is EndPause with the default for none and within the range a number can be set to.

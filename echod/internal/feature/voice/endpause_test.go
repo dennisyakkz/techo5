@@ -49,3 +49,25 @@ func TestEndOfSpeechPauseLetsAPauseGoBy(t *testing.T) {
 		t.Errorf("ended at %d samples, want the end of the sentence at %d", got, 30*endpoint.Window)
 	}
 }
+
+// Two sentences with a second's pause between them are one turn at the defaults (#5 of the app's
+// requests), and a short command after the room's quiet still ends after the end of speech pause.
+func TestAPauseBetweenSentencesLetsTheSecondIn(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
+	ep := endpoint.New(endpointSettings())
+	for _, p := range [][]int16{voiceAt(5, 20), voiceAt(20, 1500), voiceAt(10, 30), voiceAt(15, 1500)} {
+		if ep.Feed(p) {
+			t.Fatal("a one-second pause between two sentences ended the turn")
+		}
+	}
+	if !ep.Feed(voiceAt(config.DefaultSentencePause, 30)) {
+		t.Fatal("the pause between sentences after the second did not end the turn")
+	}
+
+	ep = endpoint.New(endpointSettings())
+	ep.Feed(voiceAt(20, 20))
+	ep.Feed(voiceAt(4, 1500))
+	if !ep.Feed(voiceAt(config.DefaultEndPause, 30)) {
+		t.Fatal("a short command after the room's quiet did not end after the end of speech pause")
+	}
+}
