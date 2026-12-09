@@ -15,35 +15,39 @@ import (
 
 	xdraw "golang.org/x/image/draw"
 
+	"github.com/HuskerMinion/techo5/echod/internal/config"
+	"github.com/HuskerMinion/techo5/echod/internal/feature/dashboard"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/hastate"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/voice"
-	"github.com/HuskerMinion/techo5/echod/internal/layout"
 )
 
-// The TECHO5 mark, drawn while the device comes up: the same picture the bootloader paints, so
-// the screen does not change identity between power-on and the clock, with the signal arcs
-// pulsing outward both ways until Home Assistant is listening.
+// The Buddyplan mark, drawn while the device comes up, with rings pulsing outward from it until
+// Home Assistant is listening. Its source is logo/buddyplan.svg, rendered to the file's size with
+// -background none, so it sits on the ground without a rectangle.
 //
-//go:embed assets/techo5.png
+//go:embed assets/buddyplan.png
 var logoPNG []byte
 
 const (
-	// logoScale is how much larger than the file the mark is drawn; the file is 330×276.
-	logoScale = 1.25
+	// logoScale is how much larger than the file the mark is drawn on a Show 5's panel (drawnFor
+	// wide); the file is 317×276, which leaves room below it for the waiting text there.
+	logoScale = 1.0
 
-	// arcCenter is where the signal radiates from, in the file's own pixels: the middle of the
-	// arcs drawn on the mark.
-	arcCenterX, arcCenterY = 164, 105
+	// arcCenter is where the rings radiate from, in the file's own pixels: the middle of the mark.
+	arcCenterX, arcCenterY = 158, 138
 
-	// The pulse: arcs leave the mark at arcFrom pixels from the center and fade out by arcTo,
+	// The pulse: rings leave the mark at arcFrom pixels from the center and fade out by arcTo,
 	// arcCount of them in flight, one full sweep every arcPeriod.
-	arcFrom   = 100.0
-	arcTo     = 380.0
+	arcFrom   = 215.0
+	arcTo     = 560.0
 	arcCount  = 3
-	arcPeriod = 2400 * time.Millisecond
-	arcWidth  = 5.0
-	// arcSpread is how far above and below the horizontal the arcs reach, in radians.
-	arcSpread = 38 * math.Pi / 180
+	arcPeriod = 3000 * time.Millisecond
+	arcWidth  = 4.0
+	// arcFeather is how far from the waiting text the rings fade out.
+	arcFeather = 28.0
+	// arcSpread is how far above and below the horizontal the arcs reach, in radians; from a
+	// right angle on they are whole rings.
+	arcSpread = math.Pi / 2
 
 	// waitingAfter is when the splash starts saying what it is waiting for: long enough that a
 	// device which is already adopted is up and gone before it shows, short enough that nobody
@@ -71,7 +75,7 @@ const (
 )
 
 // splashGivesWay is whether the splash ends now, elapsed since the start, and why, for the log: Home
-// Assistant listening (after splashMin), or, while it is not, something ringing, the Wi-Fi page, a
+// Assistant listening, or the Dashboard being the app's (both after splashMin), or, while it is not, something ringing, the Wi-Fi page, a
 // browser asking to be let into the setup page, Home Assistant having refused the device's access, no
 // Home Assistant access after noHomeAssistantWait, or access to one that has not come after
 // unreachableWait.
@@ -80,10 +84,17 @@ const (
 // the setup page is where new access is given, and a browser asking to be let in waits for a tap on
 // Allow, which the splash covered; and a Home Assistant that refuses the token it has will not come
 // however long the splash waits for it.
-func splashGivesWay(elapsed time.Duration, here, ringing, wifi, access, refused, asking bool) (bool, string) {
+//
+// The app's screen does not need Home Assistant: a device adopted through ESPHome waits for Home
+// Assistant to connect to it and has no address of its own to try, so on a network without that Home
+// Assistant it could not tell it apart from one never adopted, and stood a minute saying to go and
+// adopt it.
+func splashGivesWay(elapsed time.Duration, here, app, ringing, wifi, access, refused, asking bool) (bool, string) {
 	switch {
 	case here && elapsed >= splashMin:
 		return true, "done"
+	case app && elapsed >= splashMin:
+		return true, "the Dashboard is the app's"
 	case ringing:
 		return true, "something is ringing"
 	case wifi:
@@ -100,21 +111,25 @@ func splashGivesWay(elapsed time.Duration, here, ringing, wifi, access, refused,
 	return false, ""
 }
 
-// splashInProportion is whether the mark is drawn in proportion to the panel (splashScale): on the
-// Skylight. A variable, which a board of this build sets.
-var splashInProportion = layout.Skylight
+// splashForApp is whether the Dashboard is the app's (splashGivesWay). A variable, for the tests.
+var splashForApp = func() bool { return dashboard.Get().Mode() == config.DashboardApp }
+
+// splashInProportion is whether the mark is drawn in proportion to the panel (splashScale): on every
+// board, since no bootloader paints this mark for the splash to match. A variable, which a board of
+// this build can set.
+var splashInProportion = func() bool { return true }
 
 var (
-	// navy is the mark's own background, so it sits on the screen without a rectangle.
-	navy = color.RGBA{28, 31, 36, 255}
-	teal = color.RGBA{20, 147, 180, 255}
+	// navy is the splash's ground: a deep ink with the mark's teal in it.
+	navy = color.RGBA{0x14, 0x22, 0x25, 255}
+	// teal is the mark's own light teal, for the waiting text; coral, its warm color, for the rings.
+	teal  = color.RGBA{0x80, 0xab, 0xaa, 255}
+	coral = color.RGBA{0xe6, 0x7d, 0x64, 255}
 )
 
-// splashScale is how large the mark is drawn on a panel w wide. The Shows keep logoScale: their
-// bootloaders paint the mark at that size, and the splash has to take over without a jump. The
-// Skylight's panel is twice the Show 5's width, and its kernel paints the mark scaled the same way
-// (logoScale × 2, centered on navy), so there it is drawn in proportion, and so it is on a board that
-// says so (splashInProportion): one where nothing paints the mark before the daemon.
+// splashScale is how large the mark is drawn on a panel w wide: in proportion to the panel, logoScale
+// on a Show 5's and a third larger on a Show 8's, on a board that says so (splashInProportion), and at
+// logoScale on one that does not.
 func splashScale(w int) float64 {
 	if splashInProportion() {
 		return logoScale * float64(w) / drawnFor
@@ -154,12 +169,17 @@ func newSplash(w, h int) *splash {
 func (r *renderer) drawSplash(s *splash, elapsed time.Duration) {
 	fillCanvas(r.dst, navy)
 	if s == nil {
-		r.text(r.title, "TECHO5", (r.w-r.width(r.title, "TECHO5"))/2, r.h/2, amber)
+		r.text(r.title, "Buddyplan", (r.w-r.width(r.title, "Buddyplan"))/2, r.h/2, coral)
 		return
 	}
-	r.arcs(s, elapsed)
+	waiting := elapsed >= waitingAfter
+	var clear image.Rectangle
+	if waiting {
+		clear = r.splashWaitingBox(s).Inset(-r.s(18))
+	}
+	r.arcs(s, elapsed, clear)
 	draw.Draw(r.dst, s.img.Bounds().Add(s.at), s.img, image.Point{}, draw.Over)
-	if elapsed >= waitingAfter {
+	if waiting {
 		r.splashWaiting(s)
 	}
 }
@@ -177,24 +197,42 @@ func (r *renderer) drawSplash(s *splash, elapsed time.Duration) {
 // of seconds, and telling that owner to go and do something they did not need to do would be worse
 // than saying nothing.
 func (r *renderer) splashWaiting(s *splash) {
-	// The path is Home Assistant's own menu, which follows Home Assistant's language, not the screen's.
-	const where = "Settings > Devices & services > ESPHome"
-	what := tr("ui_waiting_for_home_assistant")
-	// Below the mark, which reaches within about seventy pixels of the bottom on this panel: the two
-	// lines go in what is left rather than over the wordmark. If a panel ever leaves less room than
-	// they need, they sit on the bottom edge instead of climbing onto the mark.
-	gap, lead := r.s(26), r.s(32)
-	y := s.at.Y + s.img.Bounds().Dy() + gap
-	if bottom := r.h - r.s(6); y+lead > bottom {
-		y = bottom - lead
-	}
+	what, where, y, lead := r.splashWaitingLines(s)
 	r.text(r.tiny, what, (r.w-r.width(r.tiny, what))/2, y, teal)
 	r.text(r.tiny, where, (r.w-r.width(r.tiny, where))/2, y+lead, dim)
 }
 
-// arcs draws arcCount rings expanding from the mark to both sides, each fading as it travels.
+// splashWaitingBox is where the two waiting lines are drawn, which the rings keep clear of.
+func (r *renderer) splashWaitingBox(s *splash) image.Rectangle {
+	what, where, y, lead := r.splashWaitingLines(s)
+	m := r.tiny.Metrics()
+	wide := max(r.width(r.tiny, what), r.width(r.tiny, where))
+	return image.Rect((r.w-wide)/2, y-m.Ascent.Ceil(), (r.w+wide)/2, y+lead+m.Descent.Ceil())
+}
+
+// splashWaitingLines is the two waiting lines and the baseline of the first, with the step to the
+// second.
+func (r *renderer) splashWaitingLines(s *splash) (what, where string, y, lead int) {
+	// The path is Home Assistant's own menu, which follows Home Assistant's language, not the screen's.
+	where = "Settings > Devices & services > ESPHome"
+	what = tr("ui_waiting_for_home_assistant")
+	// Below the mark, which reaches within about seventy pixels of the bottom on this panel: the two
+	// lines go in what is left rather than over the wordmark. If a panel ever leaves less room than
+	// they need, they sit on the bottom edge instead of climbing onto the mark.
+	gap := r.s(26)
+	lead = r.s(32)
+	y = s.at.Y + s.img.Bounds().Dy() + gap
+	if bottom := r.h - r.s(6); y+lead > bottom {
+		y = bottom - lead
+	}
+	return what, where, y, lead
+}
+
+// arcs draws arcCount rings expanding from the mark, each fading as it travels: whole rings, or
+// with an arcSpread under a right angle only the arcs to both sides. They stay out of clear, fading
+// out over arcFeather before its edge, so text there is not crossed.
 // Only the band the arcs can reach is scanned, and only pixels near a ring are touched.
-func (r *renderer) arcs(s *splash, elapsed time.Duration) {
+func (r *renderer) arcs(s *splash, elapsed time.Duration, clear image.Rectangle) {
 	phase := math.Mod(elapsed.Seconds()/arcPeriod.Seconds(), 1)
 	var radii [arcCount]float64
 	var fades [arcCount]float64
@@ -208,12 +246,13 @@ func (r *renderer) arcs(s *splash, elapsed time.Duration) {
 	x1 := min(int(s.cx+to+width), r.w-1)
 	y0 := max(int(s.cy-to*math.Sin(arcSpread)-width), 0)
 	y1 := min(int(s.cy+to*math.Sin(arcSpread)+width), r.h-1)
+	whole := arcSpread >= math.Pi/2
 	pix := r.dst.Pix
 	for y := y0; y <= y1; y++ {
 		dy := float64(y) - s.cy
 		for x := x0; x <= x1; x++ {
 			dx := float64(x) - s.cx
-			if math.Abs(dy) > math.Abs(dx)*math.Tan(arcSpread) {
+			if !whole && math.Abs(dy) > math.Abs(dx)*math.Tan(arcSpread) {
 				continue // outside the two sideways cones
 			}
 			d := math.Hypot(dx, dy)
@@ -223,16 +262,31 @@ func (r *renderer) arcs(s *splash, elapsed time.Duration) {
 					continue
 				}
 				a := (1 - w/width) * fades[i]
-				// soften the cone edges
-				edge := 1 - math.Abs(dy)/(math.Abs(dx)*math.Tan(arcSpread)+1e-9)
-				a *= math.Min(edge*4, 1)
+				if !clear.Empty() {
+					a *= clearFade(x, y, clear, arcFeather*s.k)
+				}
+				if !whole { // soften the cone edges
+					edge := 1 - math.Abs(dy)/(math.Abs(dx)*math.Tan(arcSpread)+1e-9)
+					a *= math.Min(edge*4, 1)
+				}
 				o := r.dst.PixOffset(x, y)
-				pix[o] = blend(pix[o], teal.R, a)
-				pix[o+1] = blend(pix[o+1], teal.G, a)
-				pix[o+2] = blend(pix[o+2], teal.B, a)
+				pix[o] = blend(pix[o], coral.R, a)
+				pix[o+1] = blend(pix[o+1], coral.G, a)
+				pix[o+2] = blend(pix[o+2], coral.B, a)
 			}
 		}
 	}
+}
+
+// clearFade is how much of a ring is drawn at x, y near a rectangle it keeps clear of: none inside,
+// rising to all of it feather pixels away.
+func clearFade(x, y int, clear image.Rectangle, feather float64) float64 {
+	dx := max(clear.Min.X-x, x-(clear.Max.X-1), 0)
+	dy := max(clear.Min.Y-y, y-(clear.Max.Y-1), 0)
+	if dx == 0 && dy == 0 {
+		return 0
+	}
+	return math.Min(math.Hypot(float64(dx), float64(dy))/feather, 1)
 }
 
 func blend(under, over uint8, a float64) uint8 {

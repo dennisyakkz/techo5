@@ -3058,7 +3058,7 @@ func (d *Display) frame() (next time.Duration) {
 		safe.Go("asking Home Assistant whether it takes the token", func() { _, _ = hass.Get().Fetch("/api/") })
 	}
 	if booting {
-		if ends, why := splashGivesWay(now.Sub(started), homeAssistantHere(), ring.any(), d.wifiOpen,
+		if ends, why := splashGivesWay(now.Sub(started), homeAssistantHere(), splashForApp(), ring.any(), d.wifiOpen,
 			hass.Get().Ready(), hass.Get().Refused(), asksAtDevice()); ends {
 			d.booting, booting = false, false
 			if why == "done" {

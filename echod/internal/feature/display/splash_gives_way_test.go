@@ -29,8 +29,22 @@ func TestTheSplashGivesWay(t *testing.T) {
 		{"a sign-in refused its renewal", time.Second, false, false, false, false, true, false, true},
 		{"a browser asking", time.Second, false, false, false, true, false, true, true},
 	} {
-		if got, why := splashGivesWay(c.elapsed, c.here, c.ringing, c.wifi, c.access, c.refused, c.asking); got != c.want {
+		if got, why := splashGivesWay(c.elapsed, c.here, false, c.ringing, c.wifi, c.access, c.refused, c.asking); got != c.want {
 			t.Errorf("%s: ends %v (%s), want %v", c.name, got, why, c.want)
 		}
+	}
+}
+
+// On the app's Dashboard the splash ends after splashMin whether Home Assistant comes or not, and
+// says nothing about adopting the device.
+func TestTheSplashGivesWayToTheApp(t *testing.T) {
+	if ends, _ := splashGivesWay(splashMin-time.Millisecond, false, true, false, false, false, false, false); ends {
+		t.Error("ended before splashMin")
+	}
+	if ends, why := splashGivesWay(splashMin, false, true, false, false, false, false, false); !ends {
+		t.Errorf("still up at splashMin (%s)", why)
+	}
+	if ends, _ := splashGivesWay(waitingAfter, false, false, false, false, false, false, false); ends {
+		t.Error("ended without the app and without Home Assistant")
 	}
 }

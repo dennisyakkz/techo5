@@ -551,3 +551,7 @@ Choose **App** on the device's setup page (Screen tab). Tick "Show it in place o
 to make the app the page the screen rests on. Until a program is installed, the page says that no app
 is installed. How to write one, install it and update it is in
 [app-screen-protocol.md](app-screen-protocol.md).
+
+With **App** chosen, the logo shown while the device starts goes after a few seconds whether Home
+Assistant has connected or not, and does not say to adopt the device: the app does not need Home
+Assistant, and a device away from its Home Assistant would otherwise wait a minute for it.
