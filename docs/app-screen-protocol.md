@@ -1,6 +1,6 @@
 # The app screen protocol
 
-**Protocol version 3.** What changed since earlier versions is under [Versions](#versions).
+**Protocol version 4.** What changed since earlier versions is under [Versions](#versions).
 
 The Show can run one app of your own beside the daemon. It is a single program kept on the data
 partition. It draws the screen's Dashboard page and takes the touches and keys on it. The daemon
@@ -411,7 +411,8 @@ conversation:
   - `response.output_audio.delta`: the answer's speech, as it is made.
   - `response.output_audio_transcript.delta` and `.done`: the answer's words.
   - `response.output_item.done` with a `function_call` for one of the device's tools.
-  - `response.done` with status `completed`, `cancelled` or `failed`, and `error`.
+  - `response.done` with status `completed`, `cancelled` or `failed`, and `error`. From version 4 it may
+    carry `bp_voice` (see [Waiting for an answer](#waiting-for-an-answer)).
 - A follow-up the device listens for after an answer goes on the same connection: another commit and
   response. The device closes the connection when the conversation ends.
 - A server that will not serve the connection says so in one of two ways, and the device then says it
@@ -422,9 +423,40 @@ conversation:
 - An `error` `no_audio` (an answer asked for with no audio) is taken as nothing heard. Any other
   `error` ends the conversation.
 
-## What version 3 does not have
+### Waiting for an answer
+
+From version 4. When an answer asks something, the device can listen again
+without the wake word, so the person can just answer. The server says whether it waits for an answer in
+the `response.done` that ends the answer, next to `response`:
+
+```json
+{"type": "response.done", "response": {"status": "completed", "output": []},
+ "bp_voice": {"expect_reply": true, "listen_seconds": 5}}
+```
+
+| Field | Meaning |
+|---|---|
+| `bp_voice.expect_reply` | `true`: listen for an answer once this answer has been spoken. `false`: do not listen for one, even if the answer ends in a question mark. Left out: the device decides, as below. |
+| `bp_voice.listen_seconds` | How long the person has to start answering, 2 to 15 seconds; a number outside that is taken as the nearest end of it. Left out: the device's own setting (**Wait for an answer**, 4 seconds unless changed). |
+
+- Only the `response.done` of the answer itself counts, not one of a response that only called
+  functions. Without `bp_voice` (and from a server written for version 3), the device listens when the
+  answer's words end in a question mark.
+- Listening again goes on the same connection, as any follow-up does: once the person has started to
+  speak, the turn runs as a turn after the wake word does, then a commit and a `response.create`. Nobody
+  speaking within the time ends the conversation: the device closes the connection, and nothing more is
+  sent.
+- It is a request, not an order. The device does not listen when the answer was stopped, when somebody
+  said only a closing phrase ("thank you", "never mind"), while it is muted, or when **Wait for an
+  answer** is off. `false` switches off only the waiting for this answer: a device set to listen after
+  every answer (its **Follow-up time**) still does.
+- Unknown fields in `bp_voice` are ignored.
+
+## What version 4 does not have
 
 These are not there yet. An app must not depend on them:
+
+- the device opening a conversation because the app asks it to, the assistant speaking first;
 
 - acting on the home screen's cards, such as ticking off a task there;
 - being told when the screen is off, dimmed for the night, or showing something else. The connection
@@ -448,6 +480,10 @@ The app's side never changes the protocol on its own. When it needs something ne
 
 ## Versions
 
+- **4:** [waiting for an answer](#waiting-for-an-answer): `bp_voice` in the voice service's
+  `response.done`. Nothing else changed. An app on version 3 or before still runs: it refuses the
+  version 4 hello, and is greeted with the version before. Its voice server, which sends no `bp_voice`,
+  gets the question mark rule.
 - **3:** [the auth file](#the-auth-file), `share/auth.json`, with the login for the voice service. Nothing
   else changed. An app on version 2 or 1 still runs: it refuses the version 3 hello, and is greeted with
   the version before.

@@ -110,6 +110,7 @@ const (
 	evScored                          // the peak a wake word reached (event.slot, event.peak)
 	evContested                       // the devices decided on a wake Home Assistant confirmed (event.gen, event.answer)
 	evPeerConfirmed                   // another device's wake was confirmed by Home Assistant (event.text)
+	evAnswerAsked                     // a realtime answer asked something: listen for an answer (event.listen)
 )
 
 type event struct {
@@ -149,6 +150,9 @@ type event struct {
 
 	// claimed is an evContested whose answer came of a claim, the wake's clarity weighed by the devices.
 	claimed bool
+
+	// listen is an evAnswerAsked's time for somebody to start answering.
+	listen time.Duration
 
 	// gen and answer are an evContested's: which decision (deciding.gen), and whether this device answers.
 	gen    uint64
@@ -452,6 +456,10 @@ type nextTurn struct {
 	// one of its own, so the provider still has the conversation (#487). idle keeps the session for it
 	// instead of closing it, and start reuses it rather than dialing.
 	rtResume bool
+
+	// listen is how long a follow-up has for somebody to start speaking, where the answer before it
+	// said (evAnswerAsked); zero for the slot's own.
+	listen time.Duration
 }
 
 // reply is which answer is being spoken, and how. Only one of them is set: a url means it is being
@@ -673,7 +681,7 @@ func (c *conversation) handle(e event) {
 // starts at all (another device answered first).
 func ofRun(k eventKind) bool {
 	switch k {
-	case evHeard, evSpeaking, evReplyText, evReplyURL, evEarlyReply, evContinue,
+	case evHeard, evSpeaking, evReplyText, evReplyURL, evEarlyReply, evContinue, evAnswerAsked,
 		evStreamStart, evStreamAudio, evStreamEnd, evRunEnd:
 		return true
 	}
@@ -745,11 +753,20 @@ func (c *conversation) turnEvent(e event) {
 	case evContinue:
 		// The pipeline asked a question. Its answer is owed after the reply has been spoken, so this
 		// only records the intent; evPlayed opens it.
-		// Never for realtime voice, whose next turn would not know the question (rtBackend.finish): a
-		// Home Assistant run's late question is not its.
+		// Never for realtime voice, which says so with evAnswerAsked: a Home Assistant run's late question
+		// is not its.
 		if _, rt := c.be.(*rtBackend); c.phase != phaseIdle && !rt {
 			slog.Info("pipeline asked for an answer", "slot", c.slot+1)
 			c.pending = &nextTurn{slot: c.slot, followUp: true}
+		}
+
+	case evAnswerAsked:
+		// A realtime answer asked something (the server said so, or it ended in a question mark): its
+		// answer is listened for once it has been spoken, in the same session, which still knows the
+		// question (rtResume). Like evContinue, this only records the intent; evPlayed opens it.
+		if _, rt := c.be.(*rtBackend); rt && c.phase != phaseIdle {
+			slog.Info("realtime: the answer asked something; waiting for an answer", "slot", c.slot+1, "for", e.listen)
+			c.pending = &nextTurn{slot: c.slot, followUp: true, rtResume: true, listen: e.listen}
 		}
 
 	case evHeard:
@@ -1410,6 +1427,9 @@ func (n nextTurn) trigger() activity.Trigger {
 // through the full limit is what the wake word is there to avoid.
 func (c *conversation) listenFor(n nextTurn) time.Duration {
 	if n.followUp {
+		if n.listen > 0 {
+			return n.listen
+		}
 		if d := wakeword.FollowUp(n.slot); d > 0 {
 			return d
 		}

@@ -28,11 +28,21 @@ type Realtime struct {
 	DailyMinutes int    `json:"daily_minutes,omitempty"`
 	UsedDay      string `json:"used_day,omitempty"`
 	UsedSeconds  int    `json:"used_seconds,omitempty"`
+
+	// AnswerWait is how many seconds the device waits for somebody to start answering an answer that
+	// asked something (Wait for an answer): zero is DefaultAnswerWait, AnswerWaitOff is off.
+	AnswerWait int `json:"answer_wait,omitempty"`
 }
 
 const (
 	DefaultDailyMinutes = 30
 	MaxDailyMinutes     = 600
+
+	DefaultAnswerWait = 4
+	MinAnswerWait     = 2
+	MaxAnswerWait     = 15
+	// AnswerWaitOff is Wait for an answer turned off, as it is stored.
+	AnswerWaitOff = -1
 )
 
 // Providers that realtime voice speaks, the app's server last.
@@ -65,6 +75,18 @@ func (r Realtime) Daily() int {
 	return min(r.DailyMinutes, MaxDailyMinutes)
 }
 
+// WaitsForAnswer is how many seconds to wait for an answer to an answer that asked something, zero for
+// not waiting.
+func (r Realtime) WaitsForAnswer() int {
+	switch {
+	case r.AnswerWait == 0:
+		return DefaultAnswerWait
+	case r.AnswerWait < 0:
+		return 0
+	}
+	return min(max(r.AnswerWait, MinAnswerWait), MaxAnswerWait)
+}
+
 // SecondsLeft is how many seconds of the day's cap are left on the day of now.
 func (r Realtime) SecondsLeft(now time.Time) int {
 	used := 0
@@ -92,6 +114,18 @@ func (w RealtimeWriter) Set(provider, endpoint, model, voice string, dailyMinute
 		}
 		r.Provider, r.Endpoint, r.Model, r.Voice = provider, endpoint, model, voice
 		r.DailyMinutes = min(max(dailyMinutes, 0), MaxDailyMinutes)
+	})
+}
+
+// SetAnswerWait sets Wait for an answer, in seconds: zero turns it off, anything else is held to its
+// bounds.
+func (w RealtimeWriter) SetAnswerWait(seconds int) error {
+	return w.st.Update(func(c *Config) {
+		if seconds <= 0 {
+			c.Realtime.AnswerWait = AnswerWaitOff
+			return
+		}
+		c.Realtime.AnswerWait = min(max(seconds, MinAnswerWait), MaxAnswerWait)
 	})
 }
 

@@ -532,7 +532,7 @@ func (r *rtBackend) pump(t *rtTurn) {
 			r.postFor(t, event{kind: evHeard, text: ""})
 			r.postFor(t, event{kind: evRunEnd})
 		case realtime.Done, realtime.Interrupt:
-			r.finish(t)
+			r.finish(t, e)
 		case realtime.Failed:
 			var refused *realtime.RefusedError
 			switch {
@@ -555,7 +555,7 @@ func (r *rtBackend) pump(t *rtTurn) {
 
 // finish is an answer done: its words, and its end. The conversation ends the turn, and the session with
 // it.
-func (r *rtBackend) finish(t *rtTurn) {
+func (r *rtBackend) finish(t *rtTurn, e realtime.Event) {
 	r.mu.Lock()
 	t.answering = false
 	said := strings.TrimSpace(t.saying.String())
@@ -564,11 +564,16 @@ func (r *rtBackend) finish(t *rtTurn) {
 	t.spoke = false
 	r.mu.Unlock()
 
-	// No listening after it, even for a question: the next turn is a session of its own, which would not
-	// know what the question was.
 	if said != "" {
 		slog.Info("realtime: replying", "text", activity.Said(said))
 		r.postFor(t, event{kind: evReplyText, text: said, spoken: spoke})
+	}
+	// An answer that asked something is listened for once it has been spoken, in this session, which
+	// knows the question. Not one that was stopped, nor one with nothing spoken to wait for the end of.
+	if e.Kind == realtime.Done && spoke {
+		if wait := answerWait(e.Expect, said, config.Get().Realtime.WaitsForAnswer()); wait > 0 {
+			r.postFor(t, event{kind: evAnswerAsked, listen: wait})
+		}
 	}
 	if spoke {
 		r.postFor(t, event{kind: evStreamEnd})
@@ -744,4 +749,40 @@ func errorText(err error) string {
 		return "the session ended"
 	}
 	return err.Error()
+}
+
+// answerWait is how long to wait for somebody to start answering an answer (said), zero for not waiting.
+// The server's word decides where it gave one (bp_voice, docs/app-screen-protocol.md); otherwise an answer
+// that ends in a question mark asks something. seconds is Wait for an answer, zero for off, which also
+// turns off a wait the server asked for.
+func answerWait(x realtime.Expect, said string, seconds int) time.Duration {
+	if seconds <= 0 {
+		return 0
+	}
+	own := time.Duration(seconds) * time.Second
+	if x.Said {
+		switch {
+		case !x.Reply:
+			return 0
+		case x.Listen > 0:
+			return x.Listen
+		}
+		return own
+	}
+	if endsInQuestion(said) {
+		return own
+	}
+	return 0
+}
+
+// endsInQuestion is whether words end in a question mark, before any closing quote or bracket: the
+// Latin one, the full-width one or the Arabic one. Not the Greek one, which is a semicolon.
+func endsInQuestion(words string) bool {
+	words = strings.TrimRight(strings.TrimSpace(words), `"'”’»)]`+"\u00a0")
+	for _, q := range []string{"?", "？", "؟"} {
+		if strings.HasSuffix(words, q) {
+			return true
+		}
+	}
+	return false
 }

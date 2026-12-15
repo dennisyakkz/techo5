@@ -1788,7 +1788,16 @@ before realtime voice existed leaves the device's realtime voice as it is.
 
 Each wake word opens a session of its own, so the model does not remember an earlier conversation.
 With listening after an answer set for the wake word, a follow-up goes on in the same session, so the
-model knows what was just said; the session closes when the conversation ends. The device decides when you have finished
+model knows what was just said; the session closes when the conversation ends.
+
+**Wait for an answer** (2 to 15 seconds, 4 to start with; 0 is off) is how long the device listens,
+without the wake word, after an answer that asks something: just say your answer. An answer asks
+something when it ends in a question mark, or when the app's server says it does
+([waiting for an answer](app-screen-protocol.md#waiting-for-an-answer)), which may also give a time of
+its own. If nobody starts speaking in that time, the conversation ends and nothing more is sent; once
+you have started, you have the wake word's listening limit. It goes on in the same session, so the
+model knows what it asked. A closing phrase ("never mind", "thank you") answers it and ends the
+conversation. It is on the **Realtime voice** card, for every wake word answered with realtime voice. The device decides when you have finished
 speaking, whatever **End of speech on the device** is set to, and at the wake word's listening limit
 what it heard so far is answered; the stop word, the action button and another wake word stop an answer as they stop any
 other. Its speech plays as any
@@ -1817,7 +1826,7 @@ treat as outside words. Do not expose such entities to Assist.
 #### Answered by the app's server
 
 On a Show with an app that shares a login for voice (the [app screen protocol](app-screen-protocol.md),
-version 3), **Provider** offers **The app's server**. The app's own assistant then answers the wake
+version 3 or later), **Provider** offers **The app's server**. The app's own assistant then answers the wake
 word: its server hears what you say, answers with its own model and voice, and has its own tools, and
 the device's tools (timers, alarms, the radio, the volume, calls, the weather) are offered to it as well,
 named `device_...`. Nothing is typed here: the app gives the address and the login, and renews the

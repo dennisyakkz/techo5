@@ -110,3 +110,33 @@ func TestRealtimeFormWithTheAppsServer(t *testing.T) {
 		t.Error("the page does not say until when the login is good")
 	}
 }
+
+// Wait for an answer: seconds in its bounds, 0 for off, and left as it is by a form without the field.
+func TestRealtimeFormWaitsForAnAnswer(t *testing.T) {
+	config.Use(filepath.Join(t.TempDir(), "state.json"))
+	form := func(wait string) url.Values {
+		v := url.Values{"provider": {"openai"}, "minutes": {"20"}}
+		if wait != "" {
+			v.Set("answer_wait", wait)
+		}
+		return v
+	}
+	waits := func() int { return config.Get().Realtime.WaitsForAnswer() }
+	if p := saveRT(form("")); p != "" || waits() != config.DefaultAnswerWait {
+		t.Fatalf("%q, waits %d", p, waits())
+	}
+	if p := saveRT(form("7")); p != "" || waits() != 7 {
+		t.Fatalf("%q, waits %d", p, waits())
+	}
+	if p := saveRT(form("")); p != "" || waits() != 7 {
+		t.Fatalf("a form without the field: %q, waits %d", p, waits())
+	}
+	if p := saveRT(form("0")); p != "" || waits() != 0 {
+		t.Fatalf("off: %q, waits %d", p, waits())
+	}
+	for _, bad := range []string{"1", "16", "-3", "four"} {
+		if p := saveRT(form(bad)); p == "" || waits() != 0 {
+			t.Errorf("%s: %q, waits %d", bad, p, waits())
+		}
+	}
+}

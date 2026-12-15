@@ -106,6 +106,10 @@ func realtimeSection(w http.ResponseWriter, token string) {
 		trf("web_realtime_used_today_d_d", usedMinutes(rt), rt.Daily()),
 		secretField("rtmcp", tr("web_realtime_mcp_token"), "mcp", rt.MCPToken != "", "nomcp"),
 		tr("web_realtime_mcp_note"))
+	fmt.Fprintf(w, `<label for="rtwait">%s</label>
+	 <input id="rtwait" name="answer_wait" type="number" min="0" max="%d" value="%d">
+	 <p class="note">%s</p>`,
+		tr("web_realtime_answer_wait"), config.MaxAnswerWait, rt.WaitsForAnswer(), tr("web_realtime_answer_wait_note"))
 	fmt.Fprintf(w, `<p>%s</p>`, tr("web_realtime_answer_with"))
 	for _, i := range realtimeChoices(c) {
 		on, name := false, trf("web_realtime_wake_word_d", i+1)
@@ -179,11 +183,25 @@ func saveRealtime(r *http.Request) string {
 	if err != nil || minutes < 1 || minutes > config.MaxDailyMinutes {
 		return trf("web_realtime_minutes_range_d", config.MaxDailyMinutes)
 	}
+	// Wait for an answer: kept as it is when the field is left out (a page from before it was there).
+	wait := config.Get().Realtime.WaitsForAnswer()
+	if f := v("answer_wait"); f != "" {
+		n, err := strconv.Atoi(f)
+		if err != nil || n != 0 && (n < config.MinAnswerWait || n > config.MaxAnswerWait) {
+			return trf("web_realtime_answer_wait_range_d_d", config.MinAnswerWait, config.MaxAnswerWait)
+		}
+		wait = n
+	}
 	if strings.ContainsAny(v("model")+v("voice")+r.PostFormValue("key")+r.PostFormValue("mcp"), "\r\n") {
 		return tr("web_realtime_one_line_each")
 	}
 	if err := config.Set().Realtime().Set(provider, endpoint, v("model"), v("voice"), minutes); err != nil {
 		return trf("web_realtime_could_not_save_s", err.Error())
+	}
+	if wait != config.Get().Realtime.WaitsForAnswer() {
+		if err := config.Set().Realtime().SetAnswerWait(wait); err != nil {
+			return trf("web_realtime_could_not_save_s", err.Error())
+		}
 	}
 	switch key := v("key"); {
 	case r.PostFormValue("nokey") == "yes":

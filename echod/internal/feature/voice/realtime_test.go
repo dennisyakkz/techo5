@@ -192,8 +192,8 @@ func TestARealtimeTurn(t *testing.T) {
 	for _, e := range evs {
 		kinds = append(kinds, e.kind)
 	}
-	// A question at the end opens no listening: the next turn would not know what it was.
-	want := []eventKind{evHeard, evStreamAudio, evReplyText, evStreamEnd, evRunEnd}
+	// A question at the end is listened for, in this session, for Wait for an answer's time.
+	want := []eventKind{evHeard, evStreamAudio, evReplyText, evAnswerAsked, evStreamEnd, evRunEnd}
 	if len(kinds) != len(want) {
 		t.Fatalf("posted %v, want %v", kinds, want)
 	}
@@ -204,6 +204,9 @@ func TestARealtimeTurn(t *testing.T) {
 	}
 	if evs[0].text != "what time is it" || evs[2].text != "It is noon. Anything else?" {
 		t.Errorf("%+v", evs)
+	}
+	if evs[3].listen != config.DefaultAnswerWait*time.Second {
+		t.Errorf("waits %v for an answer, want %ds", evs[3].listen, config.DefaultAnswerWait)
 	}
 	if got := binary.LittleEndian.Uint16(evs[1].audio); len(evs[1].audio) == 0 || got > 10 {
 		t.Errorf("audio not brought to the voice rate: %v", evs[1].audio)

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"time"
 )
 
 // openAI is OpenAI's Realtime API as released (its session.update is that version's), and xAI's, which
@@ -153,6 +154,10 @@ func (o openAI) read(msg []byte, emit func(Event)) {
 			Code    string `json:"code"`
 			Message string `json:"message"`
 		} `json:"error"`
+		BPVoice *struct {
+			ExpectReply   *bool    `json:"expect_reply"`
+			ListenSeconds *float64 `json:"listen_seconds"`
+		} `json:"bp_voice"`
 	}
 	if json.Unmarshal(msg, &m) != nil {
 		return
@@ -194,7 +199,16 @@ func (o openAI) read(msg []byte, emit func(Event)) {
 			if calls {
 				emit(Event{Kind: Calls})
 			} else {
-				emit(Event{Kind: Done})
+				e := Event{Kind: Done}
+				if b := m.BPVoice; b != nil && b.ExpectReply != nil {
+					e.Expect = Expect{Said: true, Reply: *b.ExpectReply}
+					if l := b.ListenSeconds; l != nil {
+						// Held to the bounds before it is a duration, which a huge number would overflow.
+						secs := min(max(*l, ListenMin.Seconds()), ListenMax.Seconds())
+						e.Expect.Listen = time.Duration(secs * float64(time.Second))
+					}
+				}
+				emit(e)
 			}
 		}
 	case "error":

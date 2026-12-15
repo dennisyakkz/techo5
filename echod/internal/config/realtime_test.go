@@ -152,3 +152,13 @@ func TestARestoreFromBeforeRealtimeKeepsIt(t *testing.T) {
 		t.Fatalf("slot %v, re-enter %v", r.Config.Wake.Words[0].Realtime, r.Reenter)
 	}
 }
+
+func TestWaitForAnAnswer(t *testing.T) {
+	for _, c := range []struct{ stored, want int }{
+		{0, DefaultAnswerWait}, {AnswerWaitOff, 0}, {1, MinAnswerWait}, {6, 6}, {99, MaxAnswerWait},
+	} {
+		if got := (Realtime{AnswerWait: c.stored}).WaitsForAnswer(); got != c.want {
+			t.Errorf("stored %d: waits %d, want %d", c.stored, got, c.want)
+		}
+	}
+}

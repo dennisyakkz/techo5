@@ -80,7 +80,28 @@ type Event struct {
 	Name   string
 	Args   string // JSON
 	Err    error
+
+	// Expect is a Done's word on waiting for an answer to it, where the server gave one.
+	Expect Expect
 }
+
+// Expect is what a server says of an answer it has finished: whether the device is to listen for an answer
+// to it, and for how long (the app's server, bp_voice in its response.done, docs/app-screen-protocol.md).
+type Expect struct {
+	// Said is whether the server said anything; without it, the device decides.
+	Said bool
+	// Reply is whether to listen for an answer.
+	Reply bool
+	// Listen is how long the person has to start answering; zero for the device's own setting. Always
+	// between ListenMin and ListenMax otherwise.
+	Listen time.Duration
+}
+
+// The bounds a server's listen_seconds is held to.
+const (
+	ListenMin = 2 * time.Second
+	ListenMax = 15 * time.Second
+)
 
 // codec is one provider's way of saying things.
 type codec interface {

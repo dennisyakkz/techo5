@@ -13,7 +13,7 @@ import (
 
 // Protocol is the version of docs/app-screen-protocol.md this daemon speaks. It goes up only with a
 // change to that document an app could notice.
-const Protocol = 3
+const Protocol = 4
 
 // OldestProtocol is the oldest version the daemon still speaks: an app that refuses Protocol's hello is
 // greeted again with each older one down to this.
