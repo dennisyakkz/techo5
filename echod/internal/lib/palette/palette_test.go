@@ -21,7 +21,7 @@ func TestColorsFromSettingsAreColorsOrNothing(t *testing.T) {
 
 func TestLightThemesAreKnownToBeLight(t *testing.T) {
 	for _, p := range Presets {
-		want := p.Name == "Paper" || p.Name == "Linen"
+		want := p.Name == "Paper" || p.Name == "Linen" || p.Name == BuddyplanLight
 		if p.Light() != want {
 			t.Errorf("%s: Light() = %v", p.Name, p.Light())
 		}

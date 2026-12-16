@@ -54,6 +54,9 @@ type firstRunState struct {
 	homeAt   time.Time // when Home Assistant connected while the step waited
 	chimedOn string    // the step the sound check last played on, so it plays once on arriving
 	showKey  bool      // the Home Assistant step shows the key and its QR code
+	place    bool      // the weather's place search was opened from the name step: finding one comes back
+	missing  string    // the standalone name step's Next was pressed with this field empty: "name", "place"
+	install  time.Time // when Install now was pressed: the step says it installs while that starts
 
 	// The keyboard, typing a name ("name") or a room ("room"); typing is empty while it is away.
 	typing           string
@@ -97,7 +100,17 @@ type firstRunView struct {
 	checked bool   // the update check has answered
 	offered string // the version it found, if any
 	auto    bool   // updates install by themselves
+
+	standalone bool   // this fork's first run (firstrun.Standalone): a place for the weather, not a room
+	place      string // the weather's place, "" when none is set
+	installing bool   // the update ready is being installed, from the updates step's Install now
+	named      bool   // a name is saved (the name step's field shows "TECHO5" for none)
+	missing    string // the field Next found empty: "name" or "place"
 }
+
+// frInstallStart is how long the updates step says it is installing after Install now, before the
+// install itself says so (firstrun.Installing) or, having failed, does not.
+const frInstallStart = 15 * time.Second
 
 // frButton is one of a step's buttons; the last is the one to press.
 type frButton struct {
@@ -111,7 +124,12 @@ func stepAfter(s string) string { return firstrun.After(s) }
 // the update check) and moves on from Home Assistant by itself once it has connected. The key is only
 // ever read here, so it is shown in first run and nowhere else.
 func (d *Display) firstRunView(now time.Time) firstRunView {
-	v := firstRunView{step: firstRunStep(), name: config.Get().Device.Name, room: config.Get().Home.Area}
+	v := firstRunView{step: firstRunStep(), name: config.Get().Device.Name, room: config.Get().Home.Area,
+		standalone: firstrun.Standalone()}
+	if p := config.Get().Home.Place; p.Set() {
+		v.place = p.Name
+	}
+	v.named = v.name != ""
 	v.number, v.of = firstrun.Number(v.step)
 	if v.step == frLanguage {
 		v.lang, v.clock24 = firstrun.LanguageNow(), clock24.Load()
@@ -130,6 +148,12 @@ func (d *Display) firstRunView(now time.Time) firstRunView {
 		fr.reading, read = true, true
 	}
 	v.wifi, v.showKey, v.renaming, v.phone = fr.wifi, fr.showKey, fr.renaming, fr.phone
+	tapped := !fr.install.IsZero() && now.Sub(fr.install) < frInstallStart
+	// What Next found empty is said until it is filled, or the step is left.
+	if v.step != frName || (fr.missing == "name" && v.named) || (fr.missing == "place" && v.place != "") {
+		fr.missing = ""
+	}
+	v.missing = fr.missing
 	switch {
 	case v.step == frLanguage && fr.picking:
 		v.lang, v.clock24 = fr.pickLang, fr.pickClock24
@@ -170,6 +194,12 @@ func (d *Display) firstRunView(now time.Time) firstRunView {
 	if v.step == frUpdates {
 		firstrun.ArriveAtUpdates(d.wake)
 		v.checked, v.offered, v.auto = firstrun.UpdatesChecked(), firstrun.Offered(), firstrun.AutoInstall()
+		v.installing = v.standalone && (tapped || firstrun.Installing())
+		// A standalone updates step is only for an update ready: with none (looked for again after a
+		// restart, an install done) it goes on by itself.
+		if v.standalone && v.checked && v.offered == "" && !v.installing {
+			advance = true
+		}
 	}
 	if read {
 		frBackground.Add(1)
@@ -180,7 +210,7 @@ func (d *Display) firstRunView(now time.Time) firstRunView {
 		go func() { defer frBackground.Done(); firstrun.Chime() }()
 	}
 	if advance {
-		d.firstRunGo(stepAfter(frHome))
+		d.firstRunGo(stepAfter(v.step))
 	}
 	return v
 }

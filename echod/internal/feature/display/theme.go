@@ -80,8 +80,10 @@ func savedCustom(light bool) (theme, bool) {
 // applyTheme sets the palette the renderer draws with. Called from the display's goroutine only.
 func applyTheme(t theme) {
 	// A skin's palette wins over any theme while it is on (skin_show.go).
+	brand = brandNamed(t.name)
 	if st := skinLooks[skin()].theme; st != nil {
 		t = *st
+		brand = nil
 	}
 	walnut, amber, cream, dim, ember = t.colors[roleGround], t.colors[roleAccent], t.colors[roleText], t.colors[roleDim], t.colors[roleRules]
 }
@@ -166,6 +168,13 @@ func swatch(role, i int) color.RGBA {
 // bevel draws a box with depth: a fill, a lit top and left edge, a shaded bottom and right edge,
 // and a soft shadow under it. raised false sinks the box instead.
 func (r *renderer) bevel(rect image.Rectangle, fill color.RGBA, raised bool) {
+	if flat() {
+		// A brand theme draws flat, as its app does: rounded, with a fine border and no light or shadow.
+		rad := float64(r.s(brandRadBase))
+		r.roundFill(rect, rad, fill, fill)
+		r.roundStroke(rect, rad, r.sk(), brand.border)
+		return
+	}
 	light, shadow := shift(fill, 28), shift(fill, -22)
 	if !dark() {
 		light, shadow = shift(fill, 18), shift(fill, -30)

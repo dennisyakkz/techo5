@@ -47,6 +47,10 @@ func firstRunButtons(v firstRunView) []frButton {
 		if v.renaming {
 			return nil
 		}
+		if v.standalone {
+			// The name and the place are fields (frFields), tapped to change.
+			return []frButton{{tr("firstrun_next"), "filled"}}
+		}
 		return []frButton{{tr("firstrun_change_name"), "rename"}, {tr("firstrun_next"), "next"}}
 	case frHome:
 		switch {
@@ -62,6 +66,12 @@ func firstRunButtons(v firstRunView) []frButton {
 		}
 		return []frButton{{tr("firstrun_on_its_own"), "next"}, {tr("firstrun_type_the_key"), "key"}, {tr("firstrun_add_it"), "adopt"}}
 	case frUpdates:
+		if v.standalone {
+			if v.installing || !v.checked {
+				return nil
+			}
+			return []frButton{{tr("firstrun_not_now"), "next"}, {tr("firstrun_install_now"), "install"}}
+		}
 		if v.auto {
 			return []frButton{{tr("firstrun_leave_them_off"), "auto"}, {tr("firstrun_next"), "next"}}
 		}
@@ -102,7 +112,18 @@ func (d *Display) firstRunTap(x, y int) {
 			}
 		}
 	}
-	if v.step == frName && !v.home && !v.renaming {
+	if frFieldsShown(v) {
+		name, place, _ := d.r.frFieldRects()
+		switch p := image.Pt(x, y); {
+		case p.In(name):
+			d.firstRunDo(v.step, "rename")
+			return
+		case p.In(place):
+			d.firstRunDo(v.step, "place")
+			return
+		}
+	}
+	if frRoomsShown(v) {
 		for i, b := range d.r.frRoomRects() {
 			if image.Pt(x, y).In(b) {
 				d.firstRunRoom(frRooms[i])
@@ -252,6 +273,33 @@ func (d *Display) firstRunDo(step, act string) {
 	case "auto":
 		firstrun.SetAutoInstall(!firstrun.AutoInstall())
 		d.wake()
+	case "place":
+		d.firstRunPlace()
+	case "filled":
+		// Next on the standalone name step: on only once both fields have something in them.
+		c := config.Get()
+		missing := ""
+		switch {
+		case c.Device.Name == "":
+			missing = "name"
+		case !c.Home.Place.Set():
+			missing = "place"
+		}
+		if missing == "" {
+			d.firstRunGo(stepAfter(step))
+			return
+		}
+		d.mu.Lock()
+		d.firstRun.missing = missing
+		d.mu.Unlock()
+		d.wake()
+	case "install":
+		d.mu.Lock()
+		d.firstRun.install = time.Now()
+		d.mu.Unlock()
+		frBackground.Add(1)
+		go func() { defer frBackground.Done(); firstrun.InstallNow() }()
+		d.wake()
 	case "again":
 		go firstrun.Chime()
 	}
@@ -274,4 +322,26 @@ func (d *Display) firstRunClock() {
 	}
 	setClockFormat(d.clock, config.Get().Screen.Clock24, config.Get().Screen.NoAMPM)
 	d.wake()
+}
+
+// firstRunPlace is the name step's Search place: the weather's own page over first run, as the time zone
+// list is, with its search typed into at once. A place found, or the search put away, closes it again.
+func (d *Display) firstRunPlace() {
+	d.mu.Lock()
+	d.sheet, d.cat, d.app, d.picker, d.restartArm = true, catApps, "weather", "", time.Time{}
+	d.draft, d.cardScroll, d.pickScroll = nil, 0, 0
+	d.firstRun.place = true
+	d.mu.Unlock()
+	d.AskText(tr("web_weather_zip_or_town"), tr("ui_search"), "", 60, d.lookUpPlace, d.firstRunPlaceDone)
+}
+
+// firstRunPlaceDone puts the weather's page away again when first run opened it, back to the name step.
+func (d *Display) firstRunPlaceDone() {
+	d.mu.Lock()
+	opened := d.firstRun.place
+	d.firstRun.place = false
+	d.mu.Unlock()
+	if opened && firstrun.Pending() {
+		d.showSheet(false)
+	}
 }

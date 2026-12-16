@@ -2979,6 +2979,9 @@ func (d *Display) frame() (next time.Duration) {
 		// or the screen would look normal while every tap was taken by an invisible dialog. The Wi-Fi
 		// page and the settings it opens are drawn the usual way below.
 		sc := scene{now: now}
+		// The theme in force, as the frames below take it: first run's own start sets the app's
+		// defaults (feature/firstrun), its look among them, after the screen first drew.
+		applyTheme(current())
 		d.r.firstRun(sc, d.firstRunView(now))
 		d.mu.Lock()
 		sc.updateActive = d.updateShown(now)

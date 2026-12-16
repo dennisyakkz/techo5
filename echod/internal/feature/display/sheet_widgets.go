@@ -111,6 +111,10 @@ type paint struct {
 	// oneTint is drawing the night clock, whose text is all in the one color it is drawn in: an emoji
 	// too, in shades of it rather than its own colors (lib/fonts, DrawStringTinted).
 	oneTint bool
+
+	// onHeader is drawing a button on a brand theme's header bar, which takes the header's button color
+	// (brand.go).
+	onHeader bool
 }
 
 // s scales a fixed size to this screen. Every size written as a literal in this package is in the
@@ -132,11 +136,16 @@ func (p *paint) navTop() int { return p.s(navTopBase) }
 func (p *paint) navH() int   { return p.navStep() - p.navGap() }
 func (p *paint) navGap() int { return p.s(navGapBase) }
 
-func (p *paint) cardIn() int      { return p.s(cardInBase) }
-func (p *paint) cardRad() float64 { return float64(p.s(cardRadBase)) }
-func (p *paint) headerH() int     { return p.grownForText(p.s(headerHBase)) }
-func (p *paint) rowH() int        { return p.grownForText(p.s(rowHBase)) }
-func (p *paint) rowIn() int       { return p.s(rowInBase) }
+func (p *paint) cardIn() int { return p.s(cardInBase) }
+func (p *paint) cardRad() float64 {
+	if flat() {
+		return float64(p.s(brandRadBase))
+	}
+	return float64(p.s(cardRadBase))
+}
+func (p *paint) headerH() int { return p.grownForText(p.s(headerHBase)) }
+func (p *paint) rowH() int    { return p.grownForText(p.s(rowHBase)) }
+func (p *paint) rowIn() int   { return p.s(rowInBase) }
 
 // navStep is a category's place on the rail, its pill and the gap after it: as drawn, unless the rail's
 // categories would run into Done under them on a short panel (the Show 5), when they close up to fit.
@@ -322,8 +331,12 @@ func (r *paint) wrap(face font.Face, s string, maxW int) []string {
 	return lines
 }
 
-// shift lightens (positive) or darkens (negative) a color by d per channel.
+// shift lightens (positive) or darkens (negative) a color by d per channel. A brand theme is drawn flat,
+// in its own colors, so it shades nothing: there it is c.
 func shift(c color.RGBA, d int) color.RGBA {
+	if flat() {
+		return c
+	}
 	f := func(v uint8) uint8 {
 		n := int(v) + d
 		if n < 0 {
@@ -506,10 +519,13 @@ const (
 	navGapBase  = 8
 	cardInBase  = 14 // the card's margin from the screen's edges
 	cardRadBase = 22
-	headerHBase = 82
-	rowHBase    = 60
-	headHBase   = 44 // a ctlHeading row
-	rowInBase   = 30 // text inset inside the card
+	// brandRadBase is a brand theme's corner on cards, buttons and fields: the app's 12 pixels on the
+	// Show, here in the Show 5's.
+	brandRadBase = 12
+	headerHBase  = 82
+	rowHBase     = 60
+	headHBase    = 44 // a ctlHeading row
+	rowInBase    = 30 // text inset inside the card
 )
 
 // sheetFaces are the settings screen's own sizes of the font the rest of the screen uses.
@@ -1070,6 +1086,9 @@ func (r *paint) controlWidth(card image.Rectangle, row settingRow) int {
 func (r *paint) toggle(right, cy int, on bool) int {
 	half, rad := r.s(17), r.sf(17)
 	track := image.Rect(right-r.s(66), cy-half, right, cy+half)
+	if flat() {
+		return r.flatToggle(track, half, on)
+	}
 	if on {
 		r.roundFill(track, rad, shift(amber, 10), shift(amber, -14))
 	} else {
@@ -1098,6 +1117,9 @@ func (r *paint) stepper(right, cy int, value string) (minusAt, plusAt image.Rect
 		r.roundShadow(b, r.sf(12), r.sf(6), r.s(2), shadowAlpha()*0.7)
 		r.roundFill(b, r.sf(12), surface(7), surface(5))
 		r.roundHighlight(b, r.sf(12))
+		if flat() {
+			r.roundStroke(b, r.sf(12), r.sk()*r.outline(), r.controlRule())
+		}
 	}
 	k := r.sk()
 	mx, px := float64(minus.Min.X+r.s(22)), float64(plus.Min.X+r.s(22))
@@ -1115,7 +1137,7 @@ func (r *paint) choice(right, cy int, value string) int {
 	pill := image.Rect(right-w, cy-r.s(20), right, cy+r.s(20))
 	k := r.sk()
 	r.roundFill(pill, r.sf(20), surface(5), surface(4))
-	r.roundStroke(pill, r.sf(20), k, ember)
+	r.roundStroke(pill, r.sf(20), k*r.outline(), r.controlRule())
 	r.text(fc.value, value, pill.Min.X+r.s(20), cy+r.s(9), cream)
 	x, y := float64(pill.Max.X-r.s(22)), float64(cy)
 	r.aaLine(x-k*4, y-k*7, x+k*3, y, k*2.4, dim)
@@ -1150,6 +1172,9 @@ func (r *paint) roundButton(b image.Rectangle, rad float64, fill color.RGBA) {
 // what keeps them looking like the same control: the Show's answers used to be square beveled
 // boxes and looked like they belonged to another program.
 func (r *paint) buttonFace(b image.Rectangle, rad float64, style buttonStyle) color.RGBA {
+	if flat() {
+		return r.flatButton(b, rad, style)
+	}
 	switch style {
 	case btnPrimary:
 		r.roundButton(b, rad, r.pressFill(b, amber, onAccent()))
@@ -1249,6 +1274,13 @@ func (r *paint) gear(x, y float64, col color.RGBA) {
 
 // surface is the ground raised by level steps: lighter on a dark theme, darker on a light one.
 func surface(level int) color.RGBA {
+	if flat() {
+		// A brand theme's panels are one color, whatever they are raised by.
+		if level > 0 {
+			return brand.panel
+		}
+		return walnut
+	}
 	if dark() {
 		return shift(walnut, 6*level)
 	}
@@ -1288,6 +1320,9 @@ func colorContrast(a, b color.RGBA) float64 {
 // theme may have dark text AND a dark accent. Prefer palette ink with at least
 // 4.5:1 contrast across the gradient, else use the clearer black/white ink.
 func onAccent() color.RGBA {
+	if flat() {
+		return brand.onPrimary
+	}
 	ink := shift(walnut, -8)
 	if contrastOnAccent(cream) > contrastOnAccent(ink) {
 		ink = cream
@@ -1397,6 +1432,9 @@ func (r *paint) roundStrokeF(x0, y0, x1, y1, rad, w float64, c color.RGBA) {
 
 // roundHighlight is the light catching a raised surface's top edge.
 func (r *paint) roundHighlight(b image.Rectangle, rad float64) {
+	if flat() {
+		return
+	}
 	x0, y0, x1, y1 := rectF(b)
 	hl := color.RGBA{255, 255, 255, 255}
 	for y := b.Min.Y; y < b.Min.Y+int(rad)+2 && y < b.Max.Y; y++ {
@@ -1418,6 +1456,9 @@ func (r *paint) roundShadow(b image.Rectangle, rad, blur float64, dy int, alpha 
 // roundShadowIn is roundShadow drawn only inside clip, and where mask is given, only as much as it
 // says at each pixel (0 to 1): the shadow laid on one thing drawn after it.
 func (r *paint) roundShadowIn(b image.Rectangle, rad, blur float64, dy int, alpha float64, clip image.Rectangle, mask func(x, y int) float64) {
+	if flat() {
+		return // a brand theme casts no shadows
+	}
 	x0, y0, x1, y1 := rectF(b.Add(image.Pt(0, dy)))
 	pad := int(blur) + 1
 	black := color.RGBA{0, 0, 0, 255}

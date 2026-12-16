@@ -368,3 +368,8 @@ spot/nowplaying-volume-device.png
 show/addon-held-show5.png
 show/addon-held-show8.png
 spot/addon-held.png
+show/settings-display-brand-light-show8.png
+show/settings-display-brand-dark-show8.png
+show/settings-connections-brand-light-show8.png
+show/settings-sound-brand-dark-show5.png
+show/clock-brand-light-show8.png

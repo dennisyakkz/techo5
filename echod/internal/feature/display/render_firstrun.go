@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"strings"
 	"time"
 
 	"golang.org/x/image/font"
@@ -39,7 +40,7 @@ func (r *renderer) firstRun(s scene, v firstRunView) {
 		r.keyboard(title, shown, message, v.shifted, v.symbols, goLabel)
 		return
 	}
-	r.bevel(image.Rect(r.margin, r.s(40), r.w-r.margin, r.h-r.s(40)), shift(walnut, 10), true)
+	r.bevel(image.Rect(r.margin, r.s(40), r.w-r.margin, r.h-r.s(40)), frCardFill(), true)
 	left := r.margin + r.s(40)
 	room := r.w - 2*r.margin - r.s(80)
 	keyView := frKeyView(v)
@@ -78,19 +79,31 @@ func (r *renderer) firstRun(s scene, v firstRunView) {
 	if v.step == frLanguage {
 		r.keyRow(r.frLangRects(), frLangLabels(), func(i int) bool { return frLangs[i].Code == v.lang })
 	}
-	if v.step == frName && !v.home && !v.renaming {
+	if frFieldsShown(v) {
+		r.frFields(v)
+	}
+	if frRoomsShown(v) {
 		r.keyRow(r.frRoomRects(), frRoomLabels(), func(i int) bool {
 			return frRooms[i] == v.room || (frRooms[i] == "Other" && v.room != "" && !isListedRoom(v.room))
 		})
 	}
 	for i, b := range r.frButtonRects(buttons) {
 		last := i == len(buttons)-1
+		label := buttons[i].label
+		if flat() {
+			style := btnSecondary
+			if last {
+				style = btnPrimary
+			}
+			ink := r.flatButton(b, float64(r.s(brandRadBase)), style)
+			r.text(r.body, label, b.Min.X+(b.Dx()-r.width(r.body, label))/2, b.Min.Y+b.Dy()/2+r.s(12), ink)
+			continue
+		}
 		fill, ink := shift(walnut, 30), cream
 		if last {
 			fill, ink = amber, walnut
 		}
 		r.bevel(b, fill, true)
-		label := buttons[i].label
 		r.text(r.body, label, b.Min.X+(b.Dx()-r.width(r.body, label))/2, b.Min.Y+b.Dy()/2+r.s(12), ink)
 	}
 }
@@ -150,7 +163,7 @@ func (r *renderer) frFloor(v firstRunView, buttons []frButton) int {
 	switch {
 	case v.step == frLanguage:
 		return r.frLangRects()[0].Min.Y
-	case v.step == frName && !v.home && !v.renaming:
+	case frRoomsShown(v):
 		return r.frRoomRects()[0].Min.Y
 	case len(buttons) > 0:
 		return r.h - r.s(64) - r.s(72)
@@ -320,11 +333,28 @@ func firstRunText(v firstRunView, now time.Time) (string, []string, string) {
 		if clock24.Load() {
 			at = now.Format("15:04")
 		}
+		if v.standalone {
+			// Set to the Netherlands' at the start (firstrun.AppZone): changed only for a device elsewhere.
+			return tr("firstrun_title_zone"), []string{
+				fmt.Sprintf(tr("firstrun_zone_is"), zoneValue()),
+				fmt.Sprintf(tr("firstrun_zone_now"), at),
+				tr("firstrun_zone_not_nl"),
+			}, ""
+		}
 		return tr("firstrun_title_zone"), []string{
 			fmt.Sprintf(tr("firstrun_zone_is"), zoneValue()),
 			fmt.Sprintf(tr("firstrun_zone_clock"), at),
 		}, ""
 	case frName:
+		if v.standalone {
+			// The name, and the place the weather is for, found by the weather's own search.
+			// No lines: the two fields take the card (frFields).
+			title := tr("firstrun_title_name_place")
+			if v.renaming {
+				return title, []string{fmt.Sprintf(tr("firstrun_name_is"), v.name), tr("firstrun_renaming")}, ""
+			}
+			return title, nil, ""
+		}
 		// One line: the rooms take the rest of the card.
 		title := tr("firstrun_title_name")
 		switch {
@@ -357,6 +387,18 @@ func firstRunText(v firstRunView, now time.Time) (string, []string, string) {
 		}
 		return "Home Assistant", []string{tr("firstrun_home_choose"), tr("firstrun_home_alone")}, ""
 	case frUpdates:
+		if v.standalone {
+			switch {
+			case v.installing:
+				return tr("firstrun_title_updates"), []string{fmt.Sprintf(tr("firstrun_updates_installing"), v.offered)}, ""
+			case !v.checked:
+				return tr("firstrun_title_updates"), []string{tr("firstrun_updates_looking")}, ""
+			}
+			return tr("firstrun_title_updates"), []string{
+				fmt.Sprintf(tr("firstrun_updates_ready_now"), v.offered),
+				tr("firstrun_updates_always"),
+			}, ""
+		}
 		var lines []string
 		switch {
 		case !v.checked:
@@ -378,4 +420,103 @@ func firstRunText(v firstRunView, now time.Time) (string, []string, string) {
 		return tr("firstrun_title_sound"), []string{tr("firstrun_sound_played")}, ""
 	}
 	return "", nil, ""
+}
+
+// frRoomsShown is whether the name step shows the rooms to choose from: not once Home Assistant has the
+// device (it names the room), while it renames, or in a standalone first run, which asks for a place.
+func frRoomsShown(v firstRunView) bool {
+	return v.step == frName && !v.home && !v.renaming && !v.standalone
+}
+
+// frCardFill is first run's card: a little off the ground, or a brand theme's panel.
+func frCardFill() color.RGBA {
+	if flat() {
+		return brand.panel
+	}
+	return shift(walnut, 10)
+}
+
+// frFieldsShown is whether the name step shows its two fields, the name and the place: a standalone
+// first run's, while it is not renaming.
+func frFieldsShown(v firstRunView) bool {
+	return v.step == frName && v.standalone && !v.renaming
+}
+
+// frFieldRects are the name step's fields, the name's and the place's, a row each under the title, and
+// where their labels' column ends.
+func (r *renderer) frFieldRects() (name, place image.Rectangle, labels int) {
+	r.useFont()
+	left := r.margin + r.s(40)
+	right := r.w - r.margin - r.s(40)
+	labels = left + max(r.width(r.body, tr("firstrun_field_name")), r.width(r.body, tr("firstrun_field_place"))) + r.s(24)
+	h, gap, top := r.s(64), r.s(16), r.s(152)
+	name = image.Rect(labels, top, right, top+h)
+	place = image.Rect(labels, top+h+gap, right, top+2*h+gap)
+	return name, place, labels
+}
+
+// frFields draws the name step's fields: each a box with what is saved in it, or what to tap it for,
+// and what Next found empty said under them.
+func (r *renderer) frFields(v firstRunView) {
+	nameBox, placeBox, _ := r.frFieldRects()
+	left := r.margin + r.s(40)
+	name, nameCol := v.name, cream
+	if !v.named {
+		name, nameCol = tr("firstrun_field_name_empty"), dim
+	}
+	place, placeCol := v.place, cream
+	if place == "" {
+		place, placeCol = tr("firstrun_field_place_empty"), dim
+	}
+	for _, f := range []struct {
+		label, text string
+		box         image.Rectangle
+		col         color.RGBA
+		missing     bool
+	}{
+		{tr("firstrun_field_name"), name, nameBox, nameCol, v.missing == "name"},
+		{tr("firstrun_field_place"), place, placeBox, placeCol, v.missing == "place"},
+	} {
+		base := f.box.Min.Y + f.box.Dy()/2 + r.s(10)
+		r.text(r.body, f.label, left, base, cream)
+		edge := r.controlRule()
+		if f.missing {
+			edge = frErrorColor()
+		}
+		if flat() {
+			rad := float64(r.s(brandRadBase))
+			r.roundFill(f.box, rad, brand.panel, brand.panel)
+			r.roundStroke(f.box, rad, r.outline(), edge)
+		} else {
+			r.bevel(f.box, shift(walnut, -6), false)
+			if f.missing {
+				r.roundStroke(f.box, 0, 2, edge)
+			}
+		}
+		// A long place, cut to the box.
+		text, room := f.text, f.box.Dx()-r.s(40)
+		if r.width(r.body, text) > room {
+			rs := []rune(text)
+			for len(rs) > 1 && r.width(r.body, string(rs)+"…") > room {
+				rs = rs[:len(rs)-1]
+			}
+			text = strings.TrimRight(string(rs), " ,") + "…"
+		}
+		r.text(r.body, text, f.box.Min.X+r.s(20), base, f.col)
+	}
+	if v.missing != "" {
+		msg := tr("firstrun_field_name_needed")
+		if v.missing == "place" {
+			msg = tr("firstrun_field_place_needed")
+		}
+		r.text(r.small, msg, placeBox.Min.X, placeBox.Max.Y+r.s(34), frErrorColor())
+	}
+}
+
+// frErrorColor is what says a field is still empty: a brand theme's error color, else the accent.
+func frErrorColor() color.RGBA {
+	if flat() {
+		return brand.errorC
+	}
+	return amber
 }

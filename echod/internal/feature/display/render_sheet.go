@@ -40,6 +40,8 @@ func (r *renderer) settingsPage(sel category, v cardView, pick *pickerView, pick
 
 	maxScroll := r.rowList(card, list, v.rows, v.scroll, surface(1), r.base.Pix)
 	x := card.Max.X - r.s(26)
+	r.onHeader = flat()
+	defer func() { r.onHeader = false }()
 	for _, a := range v.actions {
 		left := r.pillButton(x, card.Min.Y+r.headerH()/2-r.s(2), a.label, a.style)
 		r.addZone(zone{r: image.Rect(left-r.s(4), card.Min.Y+r.s(8), x+r.s(4), card.Min.Y+r.headerH()-r.s(8)), kind: zoneAction, id: a.id})
@@ -113,9 +115,17 @@ func (r *renderer) settingsBase(sel category, title, blurb string) {
 	}
 	card := r.nextCard(r.w, r.h)
 	room := card.Dx() - 2*r.rowIn()
-	r.text(fc.header, r.fit(fc.header, title, room), card.Min.X+r.rowIn(), card.Min.Y+r.grownForText(r.s(46)), cream)
-	r.text(fc.sub, r.fit(fc.sub, blurb, room), card.Min.X+r.rowIn(), card.Min.Y+r.grownForText(r.s(72)), dim)
-	r.rule(card.Min.X+r.s(22), card.Max.X-r.s(22), card.Min.Y+r.headerH()-r.s(2), 1)
+	head, sub := cream, dim
+	if flat() {
+		// A brand theme's card wears the app's header bar, its words in white.
+		r.headerBar(card)
+		head, sub = brand.ink, brand.ink
+	}
+	r.text(fc.header, r.fit(fc.header, title, room), card.Min.X+r.rowIn(), card.Min.Y+r.grownForText(r.s(46)), head)
+	r.text(fc.sub, r.fit(fc.sub, blurb, room), card.Min.X+r.rowIn(), card.Min.Y+r.grownForText(r.s(72)), sub)
+	if !flat() {
+		r.rule(card.Min.X+r.s(22), card.Max.X-r.s(22), card.Min.Y+r.headerH()-r.s(2), 1)
+	}
 
 	if r.base == nil || r.base.Rect != r.dst.Rect {
 		r.base = image.NewRGBA(r.dst.Rect)
@@ -136,10 +146,15 @@ func (r *renderer) settingsShell() {
 	r.vgradient(r.dst.Bounds(), shift(walnut, 7), shift(walnut, -3))
 	done := image.Rect(r.s(12), r.h-r.s(66), r.railW()-r.s(10), r.h-r.s(16))
 	rad := r.sf(25)
-	r.roundShadow(done, rad, r.sf(8), r.s(3), shadowAlpha()*0.6)
-	r.roundFill(done, rad, surface(3), surface(2))
-	r.roundStroke(done, rad, r.sf(100)/100*1.2, ember)
-	r.text(fc.button, tr("done"), done.Min.X+(done.Dx()-r.width(fc.button, tr("done")))/2, done.Min.Y+r.s(33), cream)
+	words := cream
+	if flat() {
+		words = r.flatButton(done, r.sf(brandRadBase), btnSecondary)
+	} else {
+		r.roundShadow(done, rad, r.sf(8), r.s(3), shadowAlpha()*0.6)
+		r.roundFill(done, rad, surface(3), surface(2))
+		r.roundStroke(done, rad, r.sf(100)/100*1.2, ember)
+	}
+	r.text(fc.button, tr("done"), done.Min.X+(done.Dx()-r.width(fc.button, tr("done")))/2, done.Min.Y+r.s(33), words)
 
 	// The card, floating over the ground.
 	card := r.nextCard(r.w, r.h)

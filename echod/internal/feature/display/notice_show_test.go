@@ -580,9 +580,9 @@ func TestNoticePreviewsInTheLightThemes(t *testing.T) {
 	}
 }
 
-// keepPalette puts the palette back as it was when the test ends: the colors themselves, not the
-// configured theme's, which is not what the tests after this one started with.
+// keepPalette puts the palette back as it was when the test ends: the colors themselves and the brand
+// look, not the configured theme's, which is not what the tests after this one started with.
 func keepPalette(t *testing.T) {
-	w, a, c, d, e := walnut, amber, cream, dim, ember
-	t.Cleanup(func() { walnut, amber, cream, dim, ember = w, a, c, d, e })
+	w, a, c, d, e, b := walnut, amber, cream, dim, ember, brand
+	t.Cleanup(func() { walnut, amber, cream, dim, ember, brand = w, a, c, d, e, b })
 }

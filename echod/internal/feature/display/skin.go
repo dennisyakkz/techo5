@@ -101,12 +101,16 @@ var skinPreview string
 // skin is the skin in force.
 func skin() string { return skins[skinIndex()].value }
 
-// drawnFont is the font the screen draws in: the skin's, or the one chosen.
+// drawnFont is the font the screen draws in: the skin's; else the one chosen, but for a brand theme's
+// own (brandFont) while none other than Go, the default, is.
 func drawnFont() string {
 	if f := skins[skinIndex()].font; f != "" {
 		return f
 	}
-	return screenFont()
+	if f := screenFont(); f != fonts.Go || brandFont() == "" {
+		return f
+	}
+	return brandFont()
 }
 
 // setSkin saves the choice at i and shows it in Home Assistant.

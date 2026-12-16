@@ -19,6 +19,7 @@ import (
 	"github.com/HuskerMinion/techo5/echod/internal/config"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/api"
 	"github.com/HuskerMinion/techo5/echod/internal/feature/firmware"
+	"github.com/HuskerMinion/techo5/echod/internal/feature/timezone"
 	"github.com/HuskerMinion/techo5/echod/internal/hardware/speaker"
 	"github.com/HuskerMinion/techo5/echod/internal/lib/wifi"
 )
@@ -64,21 +65,32 @@ func Step() string {
 	return Hello
 }
 
-// After is the step that follows s.
+// After is the step that follows s, passing by one there is nothing to show on (skipped).
 func After(s string) string {
 	for i, k := range steps {
-		if k == s && i+1 < len(steps) {
-			return steps[i+1]
+		if k != s {
+			continue
+		}
+		for _, n := range steps[i+1:] {
+			if !skipped(n) {
+				return n
+			}
 		}
 	}
 	return Done
 }
 
-// Before is the step that comes before s, the hello card for the first.
+// Before is the step that comes before s, the hello card for the first, passing by one there is nothing
+// to show on (skipped).
 func Before(s string) string {
 	for i, k := range steps {
-		if k == s && i > 0 {
-			return steps[i-1]
+		if k != s {
+			continue
+		}
+		for j := i - 1; j >= 0; j-- {
+			if !skipped(steps[j]) {
+				return steps[j]
+			}
 		}
 	}
 	return Hello
@@ -96,7 +108,12 @@ func HasBack(s string) bool {
 // Number is a step's place among the counted ones, 1 for the first after Hello, and how many there are; 0 for the
 // cards at either end.
 func Number(s string) (n, of int) {
-	counted := steps[1 : len(steps)-1]
+	var counted []string
+	for _, k := range steps[1 : len(steps)-1] {
+		if k == s || !skipped(k) {
+			counted = append(counted, k)
+		}
+	}
 	for i, k := range counted {
 		if k == s {
 			return i + 1, len(counted)
@@ -111,6 +128,7 @@ func Go(step string) {
 		slog.Warn("saving the first-run step failed", "err", err)
 	}
 	slog.Info("first run", "step", step)
+	lookEarly(step)
 	Changed()
 }
 
@@ -138,6 +156,7 @@ func Finish() {
 // and its ring breathes orange (led.Splash) while first run waits.
 func Settle() {
 	defer startPastHello()
+	defer setAppDefaults()
 	_, err := os.Stat(resetPath())
 	reset := err == nil
 	if reset {
@@ -208,6 +227,10 @@ var (
 	Offered        = func() string { return firmware.Get().Offered() }
 	AutoInstall    = func() bool { return firmware.Get().AutoInstall() }
 	SetAutoInstall = func(on bool) { firmware.Get().SetAutoInstall(on) }
+	InstallNow     = func() { firmware.Get().Install(context.Background()) }
+	ZoneChosen     = func() bool { return timezone.Get().SetHere() }
+	SetZone        = func(zone string) error { return timezone.Get().Choose(zone) }
+	Installing     = func() bool { on, _ := firmware.Get().Installing(); return on }
 )
 
 // screenless is a device with no screen (screen_dot.go), whose first run is the setup page's.

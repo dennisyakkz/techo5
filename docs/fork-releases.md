@@ -74,6 +74,42 @@ the fork's rootfs and the boot image of the project release the fork is built on
 python3 tools/install-show.py --release v1.6.63 --rootfs build/fork-v1.6.63.6/techo5-rootfs-arm-v1.6.63.6.tar.gz ...
 ```
 
+## What a new Show starts with
+
+A Show on the fork that is still in first run (just installed, or reset for someone else) gets the
+app's settings once, at its first start, so the app works without setting anything by hand:
+
+- **Dashboard** in **App** mode, and a tap on the clock opens it (Screen, Tap on the clock).
+- **Realtime voice** from **The app's server**, for the first wake word. It answers once the app is
+  signed in and has shared its login; until then the wake word says it cannot answer.
+- The app's look: **Buddyplan Light** as the theme, with **Buddyplan Dark** as the dark one (Theme
+  mode *Light*), in the app's fonts.
+- The **weather art** behind the clock (the slideshow in Background mode, showing weather art), with the
+  Dutch **Village** as its land. The weather needs the device's place, which first run asks for.
+- **Updates install by themselves** overnight (2 to 5 AM), never while first run is still to do.
+
+Its first run is the fork's own, for a Show on its own with the app:
+
+1. Language and clock, 2. Wi-Fi, as the project's.
+3. **Time zone**: set to *Europe/Amsterdam* at the start (unless one was chosen on the device
+   already); the step shows the time, to be changed only for a device used outside the Netherlands.
+4. **Name and place**: two fields, the device's name and the place the weather is for. A tap on the
+   name opens the keyboard; a tap on the place opens the weather's own search, and a place found, or the
+   search put away, comes back to the step. There are no rooms to choose. *Next* goes on only with both
+   filled, and says which is still empty.
+5. **Updates**, only when an update is ready: *Install now* installs it and restarts the device, which
+   comes back to first run after it; *Not now* leaves it to install overnight once first run is done.
+   With nothing ready the step is passed by and not counted.
+6. The sound check, then the done card.
+
+There is no Home Assistant step: the Show runs on its own. It can still be added to Home Assistant
+afterwards, as any device can: Home Assistant finds it on the network (ESPHome), with the key on the
+setup page. The setup page's own first run follows the same steps, but still asks for a room and has no
+*Install now*.
+
+A Show that has finished first run, or was in use before it moved to the fork, keeps its own settings,
+and anything changed after that first start stays as it was set.
+
 ## Replacing the key
 
 A Show accepts only manifests signed with the key its running daemon was built with. To replace the

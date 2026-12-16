@@ -31,7 +31,55 @@ var Presets = []Preset{
 	{"Cherry", 0x1c0a10, 0xff3b6b, 0xf4e0e6, 0x9e808e, 0x3c1824},
 	{"Paper", 0xf2eadc, 0x9b4d19, 0x2a221c, 0x6c6156, 0xd8ccb8},
 	{"Linen", 0xf6f1e8, 0x2c6e9e, 0x1e2630, 0x5e6874, 0xd9d1c4},
+	// The Buddyplan app's look, as both sides agreed it (Brands): its background, link, text, muted
+	// text and border.
+	{BuddyplanLight, 0xf7fafc, 0x2c6a6b, 0x2d3748, 0x5a6a7e, 0xe2e8f0},
+	{BuddyplanDark, 0x1a202c, 0x4fb3b3, 0xedf2f7, 0xa0aec0, 0x4a5568},
 }
+
+// The Buddyplan themes' names.
+const (
+	BuddyplanLight = "Buddyplan Light"
+	BuddyplanDark  = "Buddyplan Dark"
+)
+
+// Brand is the rest of a theme that is more than five colors: the Buddyplan app's, which the screen
+// draws flat, as the app does, with its own panels, header and controls rather than ones shaded from
+// the ground (feature/display/brand.go). The values are a contract with the app
+// (buddyplan-techo5-requests#7): a change is agreed there first. Every pair drawn is held to 4.5:1 for
+// text and 3:1 for what shows a control or its state (TestBrandsRead).
+type Brand struct {
+	// Panel is cards, popups, fields and settings rows; Border the off switch's track and dividers;
+	// ControlBorder the outline of a field and an off switch.
+	Panel, Border, ControlBorder uint32
+	// Header is the card's header bar and HeaderButton a button on it, both with white words.
+	Header, HeaderButton uint32
+	// Primary fills a primary button, a switch that is on, a selection and the focus outline, with
+	// OnPrimary words; Pressed is a primary button held down.
+	Primary, OnPrimary, Pressed uint32
+	// Error is an error's words and a danger button, with OnError words on it; Success a success's
+	// words.
+	Error, OnError, Success uint32
+}
+
+// Brands are the presets that are more than five colors, by name.
+var Brands = map[string]Brand{
+	BuddyplanLight: {
+		Panel: 0xffffff, Border: 0xe2e8f0, ControlBorder: 0x7b8ba0,
+		Header: 0x2c6a6b, HeaderButton: 0x1f4a4b,
+		Primary: 0x2c6a6b, OnPrimary: 0xffffff, Pressed: 0x1f4a4b,
+		Error: 0xc53030, OnError: 0xffffff, Success: 0x276749,
+	},
+	BuddyplanDark: {
+		Panel: 0x2d3748, Border: 0x4a5568, ControlBorder: 0x8090a6,
+		Header: 0x1f4a4b, HeaderButton: 0x2c6a6b,
+		Primary: 0x4fb3b3, OnPrimary: 0x1a202c, Pressed: 0x3d9a9a,
+		Error: 0xfc8181, OnError: 0x1a202c, Success: 0x68d391,
+	},
+}
+
+// HeaderWords is the color of the words on a Brand's header and its buttons.
+const HeaderWords = 0xffffff
 
 // Round is the Spot's palette, which is not chosen: the round screen has one look.
 var Round = Preset{"Round", 0x0a0d12, 0xf05a3c, 0xecf0f4, 0x808a96, 0x252c36}

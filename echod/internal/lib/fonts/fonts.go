@@ -41,6 +41,26 @@ type Family struct {
 	scale float64
 }
 
+// scaleFor is the scale of the cut drawn: a mixed family's bold one has its own (boldScales).
+func (f Family) scaleFor(bold bool) float64 {
+	if s, ok := boldScales[f.Value]; ok && bold {
+		return s
+	}
+	return f.scale
+}
+
+// Buddyplan is the Buddyplan app's pair: Inter for words, Plus Jakarta Sans Bold for titles and buttons,
+// as the app draws them (the Buddyplan theme, feature/display).
+const Buddyplan = "buddyplan"
+
+// mixed are families whose regular and bold cuts are two fonts, by their files under files/.
+var mixed = map[string][2]string{
+	Buddyplan: {"inter/Regular.ttf", "plusjakartasans/Bold.ttf"},
+}
+
+// boldScales are the scales of the mixed families' bold cuts, which are not their regular one's font.
+var boldScales = map[string]float64{Buddyplan: 0.96}
+
 // Go is the screen's own font, the default.
 const Go = ""
 
@@ -55,6 +75,8 @@ var families = []Family{
 	{"Comic Neue", "comicneue", 1.06},
 	{"Open Sans", "opensans", 0.98},
 	{"Google Sans Flex", "googlesansflex", 1},
+	{"Plus Jakarta Sans", "plusjakartasans", 0.96},
+	{"Buddyplan", Buddyplan, 0.95},
 	{"Go Mono", GoMono, 0.755},
 }
 
@@ -179,8 +201,12 @@ func fontsOf(value string) ([2]*sfnt.Font, error) {
 	case GoMono:
 		src = [2][]byte{gomono.TTF, gomonobold.TTF}
 	default:
-		for i, name := range []string{"Regular.ttf", "Bold.ttf"} {
-			b, err := files.ReadFile(path.Join("files", value, name))
+		names := [2]string{path.Join(value, "Regular.ttf"), path.Join(value, "Bold.ttf")}
+		if m, ok := mixed[value]; ok {
+			names = m
+		}
+		for i, name := range names {
+			b, err := files.ReadFile(path.Join("files", name))
 			if err != nil {
 				return [2]*sfnt.Font{}, err
 			}
@@ -252,7 +278,7 @@ func Face(value string, bold bool, size float64) (font.Face, error) {
 		if err != nil {
 			return nil, err
 		}
-		face, err := opentype.NewFace(f[w], &opentype.FaceOptions{Size: size * fam.scale, DPI: 72, Hinting: font.HintingFull})
+		face, err := opentype.NewFace(f[w], &opentype.FaceOptions{Size: size * fam.scaleFor(bold), DPI: 72, Hinting: font.HintingFull})
 		if err != nil {
 			return nil, err
 		}

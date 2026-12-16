@@ -25,6 +25,7 @@ func firstRunIn(t *testing.T) (*Feature, *http.Cookie, *int) {
 	}
 	t.Cleanup(func() { _ = config.Set().FirstRun().Finish() }) // the next test's config may be this one
 	firstrun.ResetForTests()
+	t.Cleanup(firstrun.StandaloneForTests(false)) // the project's first run, with Home Assistant
 	opened := 0
 	ws, hc, k, au, ao, ch, cu := firstrun.WifiStatus, firstrun.HomeConnected, firstrun.Key, firstrun.AdoptUntil,
 		firstrun.OpenAdoption, firstrun.Chime, firstrun.CheckUpdates

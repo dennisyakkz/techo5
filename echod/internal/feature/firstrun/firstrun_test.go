@@ -19,8 +19,18 @@ func fresh(t *testing.T) string {
 	was, wasHass := stateDir, hass.Path
 	stateDir, hass.Path = dir, filepath.Join(dir, "hass.json")
 	t.Cleanup(func() { stateDir, hass.Path = was, wasHass })
+	// The time zone the app's defaults set, kept here rather than in the device's files.
+	zone := ""
+	wasChosen, wasSet := ZoneChosen, SetZone
+	ZoneChosen = func() bool { return zone != "" }
+	SetZone = func(z string) error { zone = z; return nil }
+	zoneSet = func() string { return zone }
+	t.Cleanup(func() { ZoneChosen, SetZone, zoneSet = wasChosen, wasSet, nil })
 	return dir
 }
+
+// zoneSet is the zone the test's first run set (fresh).
+var zoneSet func() string
 
 // A device just installed has first run to do; one already in use (told Home Assistant a version, or
 // a Show whose welcome card was put away) is done, and never sees it.
@@ -101,6 +111,7 @@ func TestTheGiftMarkerMeansFirstRun(t *testing.T) {
 
 func TestStepsInOrder(t *testing.T) {
 	fresh(t)
+	updateReady(t, "v9.9.9") // nothing passed by (skipped)
 	got := []string{}
 	for s := Hello; ; s = After(s) {
 		got = append(got, s)
@@ -122,6 +133,7 @@ func TestStepsInOrder(t *testing.T) {
 // Back walks the same steps the other way, and is offered on every counted step but the first.
 func TestStepsBackInOrder(t *testing.T) {
 	fresh(t)
+	updateReady(t, "v9.9.9") // nothing passed by (skipped)
 	steps := Steps()
 	for i := len(steps) - 1; i > 0; i-- {
 		if got := Before(steps[i]); got != steps[i-1] {
@@ -190,7 +202,9 @@ func TestResetClearsForSomeoneElse(t *testing.T) {
 		}
 	}
 	c := config.Get()
-	if c.Home.Area != "" || c.Home.HouseWord != "" || c.Update.AutoInstall || !Pending() {
+	// Back to how a new install has it: a standalone Show's own defaults (installing updates by
+	// themselves among them) or nothing.
+	if c.Home.Area != "" || c.Home.HouseWord != "" || c.Update.AutoInstall != appDefaults || !Pending() {
 		t.Errorf("settings after the reset: area %q, word %q, auto %v, pending %v", c.Home.Area, c.Home.HouseWord, c.Update.AutoInstall, Pending())
 	}
 	if Step() != Hello {
@@ -275,4 +289,12 @@ func TestNoResetWhereImprovIsUntried(t *testing.T) {
 	if _, err := os.Stat(resetPath()); err == nil {
 		t.Fatal("a refused reset left its marker")
 	}
+}
+
+// updateReady has the update check find version v (none for ""), for the test.
+func updateReady(t *testing.T, v string) {
+	t.Helper()
+	was := Offered
+	Offered = func() string { return v }
+	t.Cleanup(func() { Offered = was })
 }

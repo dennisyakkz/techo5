@@ -322,6 +322,8 @@ func (d *Display) setPlace(p openmeteo.Place) {
 		d.mu.Lock()
 		d.placeLook.problem = err.Error()
 		d.mu.Unlock()
+	} else {
+		d.firstRunPlaceDone()
 	}
 	d.wake()
 }

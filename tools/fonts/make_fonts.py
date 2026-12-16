@@ -43,12 +43,13 @@ FONTS = [
     ("opensans", ["OpenSans[wdth,wght].ttf"], {"wdth": 100}),
     ("googlesansflex", ["GoogleSansFlex[ROND,opsz,slnt,wdth,wght].ttf"], {"opsz": 18, "wdth": 100, "ROND": 0, "slnt": 0}),
     ("antonio", ["Antonio[wght].ttf"], {}),
+    ("plusjakartasans", ["PlusJakartaSans[wght].ttf"], {}),
 ]
 
 # What each is called, as its own name table says it.
 NAMES = {"inter": "Inter", "museomoderno": "MuseoModerno", "exo": "Exo", "overpass": "Overpass", "saira": "Saira",
          "comicneue": "Comic Neue", "opensans": "Open Sans", "googlesansflex": "Google Sans Flex",
-         "antonio": "Antonio"}
+         "antonio": "Antonio", "plusjakartasans": "Plus Jakarta Sans"}
 
 # The characters kept, as ranges of code points (both ends included). The font keeps those it has.
 KEEP = [

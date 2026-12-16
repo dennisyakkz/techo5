@@ -24,6 +24,7 @@ type frFake struct {
 	offered  string
 	auto     bool
 	areaSets []string
+	installs int
 }
 
 func (f *frFake) get(read func()) { f.mu.Lock(); read(); f.mu.Unlock() }
@@ -38,6 +39,9 @@ func stubFirstRun(t *testing.T, joined, home bool) (*frFake, wifi.Status) {
 		t.Fatal(err)
 	}
 	firstrun.ResetForTests()
+	// The project's first run, with Home Assistant and the rooms; standaloneFirstRun makes it this
+	// fork's.
+	t.Cleanup(firstrun.StandaloneForTests(false))
 	f := &frFake{home: home}
 	st := wifi.Status{}
 	if joined {
@@ -46,6 +50,7 @@ func stubFirstRun(t *testing.T, joined, home bool) (*frFake, wifi.Status) {
 	w, h, k, c := firstrun.WifiStatus, firstrun.HomeConnected, firstrun.Key, firstrun.Chime
 	au, ao, sa, rn := firstrun.AdoptUntil, firstrun.OpenAdoption, firstrun.SetArea, firstrun.Rename
 	uc, of, ai, sai := firstrun.CheckUpdates, firstrun.Offered, firstrun.AutoInstall, firstrun.SetAutoInstall
+	in, ing := firstrun.InstallNow, firstrun.Installing
 	t.Cleanup(func() {
 		frBackground.Wait() // what the screen started reads these
 		firstrun.ResetForTests()
@@ -54,6 +59,7 @@ func stubFirstRun(t *testing.T, joined, home bool) (*frFake, wifi.Status) {
 		linkLookMu.Unlock()
 		firstrun.AdoptUntil, firstrun.OpenAdoption, firstrun.SetArea, firstrun.Rename = au, ao, sa, rn
 		firstrun.CheckUpdates, firstrun.Offered, firstrun.AutoInstall, firstrun.SetAutoInstall = uc, of, ai, sai
+		firstrun.InstallNow, firstrun.Installing = in, ing
 		firstrun.ResetForTests()
 		_ = config.Set().FirstRun().Finish() // the next test's config may be this one
 	})
@@ -82,5 +88,7 @@ func stubFirstRun(t *testing.T, joined, home bool) (*frFake, wifi.Status) {
 	firstrun.Offered = func() string { f.mu.Lock(); defer f.mu.Unlock(); return f.offered }
 	firstrun.AutoInstall = func() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.auto }
 	firstrun.SetAutoInstall = func(on bool) { f.mu.Lock(); f.auto = on; f.mu.Unlock() }
+	firstrun.InstallNow = func() { f.mu.Lock(); f.installs++; f.mu.Unlock() }
+	firstrun.Installing = func() bool { return false }
 	return f, st
 }

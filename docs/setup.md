@@ -1095,7 +1095,9 @@ other Shows don't have the switches.
   the whole time.
 - **Font**: the font of every word the screen draws: the clock, the date, the weather, the settings
   and the rest (not the icons). *Go*, the screen's own and the default, *Inter*, *MuseoModerno*,
-  *Exo*, *Overpass*, *Saira*, *Comic Neue*, *Open Sans*, *Google Sans Flex* or *Go Mono*. Each is sized so a line
+  *Exo*, *Overpass*, *Saira*, *Comic Neue*, *Open Sans*, *Google Sans Flex*, *Plus Jakarta Sans*,
+  *Buddyplan* (Inter for words and Plus Jakarta Sans Bold for titles and buttons, as the Buddyplan app
+  draws them) or *Go Mono*. Each is sized so a line
   takes about the room it takes in Go, and a new choice shows at once. A character a font doesn't
   have, like the ♪ in "♪ playing", is drawn in Go. Under Look, also **Screen font** in Home Assistant
   and on the setup page's Screen tab.
@@ -1172,6 +1174,12 @@ other Shows don't have the switches.
   `#rrggbb` box; they start from the theme the screen wears now. **Match the accent** fills in the
   ground, text, dim text and rules from the accent's hue, for a dark or a light theme, and you can
   change any of them after. The dark and light themes each keep a Custom of their own.
+  **Buddyplan Light** and **Buddyplan Dark** are the Buddyplan app's look, so the screen matches the app
+  on its Dashboard. They are more than five colors: the screen is drawn flat, as the app is, with
+  white (or slate) panels, a teal header bar on the settings card, outlined fields and switches, and
+  corners of 12 pixels. With the font left at *Go*, they draw in the app's fonts (*Buddyplan*); another
+  font chosen stays. Every pair of colors they draw reads at 4.5:1 or better for words and 3:1 for
+  what shows a control or its state; the colors are agreed with the app, which draws with the same ones.
 - **Theme mode** (Show): the screen has a dark theme (the Theme it always had) and a light theme
   (*Paper* until you choose another), both set on the setup page. *Dark*, the default, wears the dark
   theme as before. *Light* wears the light one. *Auto* follows the light sensor: the light theme in a
