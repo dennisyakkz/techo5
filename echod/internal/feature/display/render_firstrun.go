@@ -40,7 +40,7 @@ func (r *renderer) firstRun(s scene, v firstRunView) {
 		r.keyboard(title, shown, message, v.shifted, v.symbols, goLabel)
 		return
 	}
-	r.bevel(image.Rect(r.margin, r.s(40), r.w-r.margin, r.h-r.s(40)), frCardFill(), true)
+	r.frGround()
 	left := r.margin + r.s(40)
 	room := r.w - 2*r.margin - r.s(80)
 	keyView := frKeyView(v)
@@ -76,7 +76,10 @@ func (r *renderer) firstRun(s scene, v firstRunView) {
 		}
 		r.qrCode(v.key, code)
 	}
-	if v.step == frLanguage {
+	if frLangFieldsShown(v) {
+		r.frLangFields(v, s.now)
+	}
+	if v.step == frLanguage && !v.standalone {
 		r.keyRow(r.frLangRects(), frLangLabels(), func(i int) bool { return frLangs[i].Code == v.lang })
 	}
 	if frFieldsShown(v) {
@@ -161,7 +164,7 @@ func (r *renderer) frKeyLines(key string, room int) (font.Face, int, []string) {
 // the buttons, else the card's foot.
 func (r *renderer) frFloor(v firstRunView, buttons []frButton) int {
 	switch {
-	case v.step == frLanguage:
+	case v.step == frLanguage && !v.standalone:
 		return r.frLangRects()[0].Min.Y
 	case frRoomsShown(v):
 		return r.frRoomRects()[0].Min.Y
@@ -314,6 +317,10 @@ func (r *renderer) frTitleIndent(v firstRunView) int {
 func firstRunText(v firstRunView, now time.Time) (string, []string, string) {
 	switch v.step {
 	case frLanguage:
+		if v.standalone {
+			// No lines: the language, the clock and the time zone are fields (frLangFields).
+			return tr("firstrun_title_language_zone"), nil, ""
+		}
 		// One line: the languages take the rest of the card.
 		return tr("firstrun_title_language"), []string{frClockLine(now, v.clock24)}, ""
 	case frWifi:
@@ -445,14 +452,144 @@ func frFieldsShown(v firstRunView) bool {
 // frFieldRects are the name step's fields, the name's and the place's, a row each under the title, and
 // where their labels' column ends.
 func (r *renderer) frFieldRects() (name, place image.Rectangle, labels int) {
+	rows, labels := r.frRows(tr("firstrun_field_name"), tr("firstrun_field_place"))
+	return rows[0], rows[1], labels
+}
+
+// frRows are a step's rows of fields under the title, one for each label, the labels in a column on the
+// left; and where that column ends.
+func (r *renderer) frRows(labels ...string) (rows []image.Rectangle, end int) {
 	r.useFont()
 	left := r.margin + r.s(40)
 	right := r.w - r.margin - r.s(40)
-	labels = left + max(r.width(r.body, tr("firstrun_field_name")), r.width(r.body, tr("firstrun_field_place"))) + r.s(24)
-	h, gap, top := r.s(64), r.s(16), r.s(152)
-	name = image.Rect(labels, top, right, top+h)
-	place = image.Rect(labels, top+h+gap, right, top+2*h+gap)
-	return name, place, labels
+	end = left
+	for _, l := range labels {
+		end = max(end, left+r.width(r.body, l))
+	}
+	end += r.s(24)
+	h, gap, top := r.s(56), r.s(12), r.s(146)
+	for i := range labels {
+		y := top + i*(h+gap)
+		rows = append(rows, image.Rect(end, y, right, y+h))
+	}
+	return rows, end
+}
+
+// frGround is under a step: the card, or in a brand theme the whole screen in its panel color, as the
+// app's own pages are.
+func (r *renderer) frGround() {
+	if flat() {
+		fillCanvas(r.dst, brand.panel)
+		return
+	}
+	r.bevel(image.Rect(r.margin, r.s(40), r.w-r.margin, r.h-r.s(40)), frCardFill(), true)
+}
+
+// frBox draws a field: a box with text in it, its edge in edge, and for a list to choose from a mark
+// that it opens one.
+func (r *renderer) frBox(box image.Rectangle, text string, col, edge color.RGBA, list bool) {
+	if flat() {
+		rad := float64(r.s(brandRadBase))
+		r.roundFill(box, rad, brand.panel, brand.panel)
+		r.roundStroke(box, rad, r.outline(), edge)
+	} else {
+		r.bevel(box, shift(walnut, -6), false)
+		if edge != r.controlRule() {
+			r.roundStroke(box, 0, 2, edge)
+		}
+	}
+	room := box.Dx() - r.s(40)
+	if list {
+		// A small triangle pointing down, at the right.
+		h := r.s(7)
+		cx, top := box.Max.X-r.s(24), box.Min.Y+box.Dy()/2-h/2
+		for i := 0; i < h; i++ {
+			r.span(top+i, cx-(h-i), cx+(h-i), dim)
+		}
+		room -= r.s(32)
+	}
+	// Long words, cut to the box.
+	if r.width(r.body, text) > room {
+		rs := []rune(text)
+		for len(rs) > 1 && r.width(r.body, string(rs)+"…") > room {
+			rs = rs[:len(rs)-1]
+		}
+		text = strings.TrimRight(string(rs), " ,") + "…"
+	}
+	r.text(r.body, text, box.Min.X+r.s(20), box.Min.Y+box.Dy()/2+r.s(10), col)
+}
+
+// frLangFieldsShown is whether the language step shows its fields: a standalone first run's.
+func frLangFieldsShown(v firstRunView) bool { return v.step == frLanguage && v.standalone }
+
+// frLangRows are the standalone language step's rows: the language, the clock and the time zone.
+func (r *renderer) frLangRows() []image.Rectangle {
+	rows, _ := r.frRows(tr("firstrun_field_language"), tr("firstrun_field_clock"), tr("firstrun_field_zone"))
+	return rows
+}
+
+// frClockRects are the clock row's two choices, 24 hours first, each its round button and its words.
+func (r *renderer) frClockRects(row image.Rectangle) [2]image.Rectangle {
+	x := row.Min.X
+	var out [2]image.Rectangle
+	for i, l := range []string{tr("firstrun_clock_24"), tr("firstrun_clock_12")} {
+		w := r.s(36) + r.width(r.body, l) + r.s(16)
+		out[i] = image.Rect(x, row.Min.Y, x+w, row.Max.Y)
+		x += w + r.s(32)
+	}
+	return out
+}
+
+// frLangFields draws the standalone language step: the language and the time zone as lists to choose
+// from, the clock as two round buttons, and under them why the zone would be changed.
+func (r *renderer) frLangFields(v firstRunView, now time.Time) {
+	rows := r.frLangRows()
+	left := r.margin + r.s(40)
+	for i, l := range []string{tr("firstrun_field_language"), tr("firstrun_field_clock"), tr("firstrun_field_zone")} {
+		r.text(r.body, l, left, rows[i].Min.Y+rows[i].Dy()/2+r.s(10), cream)
+	}
+	lang := ""
+	for _, l := range frLangs {
+		if l.Code == v.lang {
+			lang = frLangLabel(l)
+		}
+	}
+	r.frBox(rows[0], lang, cream, r.controlRule(), true)
+	on, ring := amber, r.controlRule()
+	if flat() {
+		on = brand.primary
+	}
+	for i, b := range r.frClockRects(rows[1]) {
+		chosen := (i == 0) == v.clock24
+		d := r.s(28)
+		c := image.Rect(b.Min.X, b.Min.Y+(b.Dy()-d)/2, b.Min.X+d, b.Min.Y+(b.Dy()+d)/2)
+		edge := ring
+		if chosen {
+			edge = on
+		}
+		r.roundStroke(c, float64(d)/2, r.outline(), edge)
+		if chosen {
+			dot := c.Inset(r.s(7))
+			r.roundFill(dot, float64(dot.Dx())/2, on, on)
+		}
+		label := tr("firstrun_clock_24")
+		if i == 1 {
+			label = tr("firstrun_clock_12")
+		}
+		r.text(r.body, label, c.Max.X+r.s(12), b.Min.Y+b.Dy()/2+r.s(10), cream)
+	}
+	at := now.Format("3:04 PM")
+	if v.clock24 {
+		at = now.Format("15:04")
+	}
+	r.frBox(rows[2], zoneValue()+"  ·  "+at, cream, r.controlRule(), true)
+	// Why the zone would be changed, beside Next.
+	room := r.frButtonRects(firstRunButtons(v))[0].Min.X - r.s(24) - left
+	y := rows[2].Max.Y + r.s(32)
+	for _, line := range r.wrapLines(r.small, tr("firstrun_zone_not_nl"), room) {
+		r.text(r.small, line, left, y, dim)
+		y += r.s(30)
+	}
 }
 
 // frFields draws the name step's fields: each a box with what is saved in it, or what to tap it for,
@@ -483,26 +620,7 @@ func (r *renderer) frFields(v firstRunView) {
 		if f.missing {
 			edge = frErrorColor()
 		}
-		if flat() {
-			rad := float64(r.s(brandRadBase))
-			r.roundFill(f.box, rad, brand.panel, brand.panel)
-			r.roundStroke(f.box, rad, r.outline(), edge)
-		} else {
-			r.bevel(f.box, shift(walnut, -6), false)
-			if f.missing {
-				r.roundStroke(f.box, 0, 2, edge)
-			}
-		}
-		// A long place, cut to the box.
-		text, room := f.text, f.box.Dx()-r.s(40)
-		if r.width(r.body, text) > room {
-			rs := []rune(text)
-			for len(rs) > 1 && r.width(r.body, string(rs)+"…") > room {
-				rs = rs[:len(rs)-1]
-			}
-			text = strings.TrimRight(string(rs), " ,") + "…"
-		}
-		r.text(r.body, text, f.box.Min.X+r.s(20), base, f.col)
+		r.frBox(f.box, f.text, f.col, edge, false)
 	}
 	if v.missing != "" {
 		msg := tr("firstrun_field_name_needed")

@@ -133,6 +133,10 @@ replace it, and tick **Show** to see what you are typing. Where one can be taken
 
 SSH works only with a key: the device's **SSH** switch turns the server on, and the
 [ssh_keys action](actions.md#set-the-ssh-authorized-keys) puts your public key on it. Log in as `root`.
+An app on the device (protocol 5, [the access file](app-screen-protocol.md#the-access-file)) can set
+both from its own server instead. While it does, the switch shows what the app set and cannot change it,
+and the action is refused. When the app stops setting it, or has not run for a day, SSH is switched off
+and the switch works again, with the keys the app last set.
 
 ## 1. Give the device access to Home Assistant
 

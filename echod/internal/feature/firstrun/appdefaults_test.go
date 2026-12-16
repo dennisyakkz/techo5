@@ -23,6 +23,9 @@ func TestANewShowGetsTheAppsDefaultsOnce(t *testing.T) {
 	if z := zoneSet(); z != AppZone {
 		t.Errorf("a new device's time zone: %q", z)
 	}
+	if sc := config.Get().Screen; sc.Language != AppLanguage || !sc.Clock24 {
+		t.Errorf("a new device's language %q, 24 hours %v", sc.Language, sc.Clock24)
+	}
 	_ = config.Set().Dashboard().Mode(config.DashboardOff)
 	Settle()
 	if m := config.Get().Dashboard.Mode; m != config.DashboardOff {
@@ -56,32 +59,32 @@ func TestOnlyTheShowGivesTheAppsDefaults(t *testing.T) {
 // is ready to install now; it is counted only then too.
 func TestAStandaloneFirstRun(t *testing.T) {
 	t.Cleanup(StandaloneForTests(true))
-	steps = []string{Hello, Language, Wifi, Zone, Name, Updates, Sound, Done} // a Show's, in every build
+	steps = []string{Hello, Language, Wifi, Name, Updates, Sound, Done} // a Show's, in every build
 	fresh(t)
 
 	updateReady(t, "")
 	if After(Name) != Sound || Before(Sound) != Name {
 		t.Fatalf("with no update ready: after the name %q, before the sound %q", After(Name), Before(Sound))
 	}
-	if n, of := Number(Sound); n != 5 || of != 5 {
+	if n, of := Number(Sound); n != 4 || of != 4 {
 		t.Errorf("the sound check is %d of %d", n, of)
 	}
 	updateReady(t, "v9.9.9")
 	if After(Name) != Updates || Before(Sound) != Updates {
 		t.Fatalf("with an update ready: after the name %q, before the sound %q", After(Name), Before(Sound))
 	}
-	if n, of := Number(Updates); n != 5 || of != 6 {
+	if n, of := Number(Updates); n != 4 || of != 5 {
 		t.Errorf("the updates step is %d of %d", n, of)
 	}
 	for _, s := range steps {
-		if s == Home {
-			t.Fatal("a standalone first run has a Home Assistant step")
+		if s == Home || s == Zone {
+			t.Fatalf("a standalone first run has a %s step", s)
 		}
 	}
 }
 
-// Reaching the time zone turns updates installing by themselves on and looks for one, so the updates step
-// can be shown or passed by once the name is set.
+// Reaching the name turns updates installing by themselves on and looks for one, so the updates step can
+// be shown or passed by once the name and the place are set.
 func TestAStandaloneFirstRunLooksForAnUpdateEarly(t *testing.T) {
 	was := appDefaults
 	appDefaults = true
@@ -96,11 +99,11 @@ func TestAStandaloneFirstRunLooksForAnUpdateEarly(t *testing.T) {
 	SetAutoInstall = func(on bool) { auto = on }
 	t.Cleanup(func() { ResetForTests(); CheckUpdates, AutoInstall, SetAutoInstall = wasCheck, wasAuto, wasSet })
 
-	Go(Zone)
+	Go(Name)
 	select {
 	case <-looked:
 	case <-time.After(5 * time.Second):
-		t.Fatal("no look for an update at the time zone")
+		t.Fatal("no look for an update at the name")
 	}
 	if !auto {
 		t.Error("updates do not install by themselves")

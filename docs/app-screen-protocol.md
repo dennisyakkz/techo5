@@ -1,6 +1,6 @@
 # The app screen protocol
 
-**Protocol version 4.** What changed since earlier versions is under [Versions](#versions).
+**Protocol version 5.** What changed since earlier versions is under [Versions](#versions).
 
 The Show can run one app of your own beside the daemon. It is a single program kept on the data
 partition. It draws the screen's Dashboard page and takes the touches and keys on it. The daemon
@@ -48,6 +48,8 @@ system update and a switch of system slots leave it alone.
 | `share/` | What the app publishes for the daemon to read. Only the app writes here; the daemon only reads. The daemon creates it, mode 0755, before each start. |
 | `share/glance.json` | The app's glance file (see [The glance file](#the-glance-file)). May be missing. |
 | `share/auth.json` | The logins the app shares with the device, mode 0600 (see [The auth file](#the-auth-file)). May be missing. |
+| `share/access.json` | Whether the device's SSH server runs and with which keys, mode 0600 (see [The access file](#the-access-file)). May be missing. |
+| `alive`, `access-void` | The daemon's own (see [The access file](#the-access-file)). The app leaves them alone. |
 | `app.log` | What the app writes to standard output and standard error. At 1 MB it is moved to `app.log.1` and started again. |
 
 The socket the app listens on is `/run/techo5-app.sock`. It is in `/run`, so it goes with every
@@ -452,7 +454,66 @@ the `response.done` that ends the answer, next to `response`:
   every answer (its **Follow-up time**) still does.
 - Unknown fields in `bp_voice` are ignored.
 
-## What version 4 does not have
+## The access file
+
+From version 5, the app may write `share/access.json`: whether the device's SSH server runs, and which
+public keys may log in as root. It is for a server of the app's that manages its devices. The app writes
+it mode 0600, beside its place and then renamed. The daemon reads it at start and within a few seconds
+of every change.
+
+```json
+{
+  "format": 1,
+  "revision": "7",
+  "ssh": {
+    "enabled": true,
+    "authorized_keys": [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample laptop"
+    ]
+  }
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | `1`. A file in another format is taken as `ssh.enabled` false. |
+| `revision` | An opaque string that changes with every change. The daemon logs it. |
+| `ssh.enabled` | `true`: the SSH server runs. `false`: it is stopped, nothing listens on port 22, and the sessions that are open are closed. |
+| `ssh.authorized_keys` | Public keys in `authorized_keys` form, without options. Empty when `enabled` is false. |
+
+While the file is followed:
+
+- it alone decides whether SSH runs. The device's own SSH switch (on its screen and in Home Assistant)
+  shows what the file says and cannot change it, Home Assistant's `ssh_keys` action is refused, and the
+  setup page says the app sets it;
+- root's `authorized_keys` is exactly the file's list. Keys set earlier on the device are taken out;
+- password logins stay off;
+- the device does not need Home Assistant's encryption key for SSH, which it otherwise does, since the
+  keys come from the app's server and not over Home Assistant's link.
+
+The keys the daemon takes are those of `ssh-ed25519`, `ssh-rsa`, `ecdsa-sha2-nistp256`, `-nistp384`,
+`-nistp521`, `sk-ssh-ed25519@openssh.com` and `sk-ecdsa-sha2-nistp256@openssh.com`. A line with
+options, of another type, whose key does not match its type, or after the first 10 keys is logged
+and left out; the others are taken. The daemon does not check the length of an RSA key: the app's
+server does.
+
+A file that cannot be read or parsed counts as `ssh.enabled` false, so an error closes the device
+rather than opening it.
+
+The file is no longer followed, as if it were gone:
+
+- when the app removes it, as it does when it is logged out or moves to another server;
+- when the app has not run for a day. The daemon keeps `alive` beside `bin/`, touched every minute
+  while the app runs, for this;
+- when the daemon has gone back to the app's version before (see [Updating](#updating)). The file the
+  rolled-back version left is set aside (`access-void` holds its SHA-256) until the app writes another.
+
+Then the SSH server is stopped, the sessions that are open stay, root's `authorized_keys` stays as the
+file last set it, and the device's own SSH switch works again, starting off. So a device whose app no
+longer starts can be reached again from its own screen. When there has never been a file, the device's
+own setting applies, as before version 5.
+
+## What version 5 does not have
 
 These are not there yet. An app must not depend on them:
 
@@ -480,6 +541,10 @@ The app's side never changes the protocol on its own. When it needs something ne
 
 ## Versions
 
+- **5:** [the access file](#the-access-file), `share/access.json`, for the device's SSH server and its
+  keys. Nothing else changed. An app on version 4 or before still runs: it refuses the version 5 hello,
+  and is greeted with the version before. It writes no access file, and the device's own SSH switch
+  works as before.
 - **4:** [waiting for an answer](#waiting-for-an-answer): `bp_voice` in the voice service's
   `response.done`. Nothing else changed. An app on version 3 or before still runs: it refuses the
   version 4 hello, and is greeted with the version before. Its voice server, which sends no `bp_voice`,

@@ -55,6 +55,8 @@ const (
 	// settledAfter is how long a run must last for the waits between restarts to start over.
 	settledAfter = time.Minute
 	maxWait      = time.Minute
+	// aliveEvery is how often a running app is marked running (Files.Alive).
+	aliveEvery = time.Minute
 )
 
 func (s *Supervisor) trialFor() time.Duration   { return or(s.TrialFor, defaultTrial) }
@@ -202,10 +204,26 @@ func (s *Supervisor) runOnce(ctx context.Context, rolledBack string) int {
 	s.starts++
 	s.mu.Unlock()
 	s.setState(Running)
+	f.touchAlive()
 	slog.Info("app: started", "pid", cmd.Process.Pid)
 
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
+	// Alive is touched while it runs (Files.Alive), from its start on.
+	stopAlive := make(chan struct{})
+	defer close(stopAlive)
+	go func() {
+		t := time.NewTicker(aliveEvery)
+		defer t.Stop()
+		for {
+			select {
+			case <-stopAlive:
+				return
+			case <-t.C:
+				f.touchAlive()
+			}
+		}
+	}()
 	select {
 	case err := <-done:
 		return exitCode(err)

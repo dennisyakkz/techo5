@@ -13,6 +13,9 @@ var appDefaults = false
 // AppZone is the time zone a standalone Show starts in: the app's households are in the Netherlands.
 const AppZone = "Europe/Amsterdam"
 
+// AppLanguage is the screen language a standalone Show starts in.
+const AppLanguage = "nl"
+
 // Standalone is whether first run is this fork's, for a device on its own with the app: no Home
 // Assistant step, the name step asking for the name and the place (for the weather) rather than a room,
 // and updates that always install by themselves, with the updates step shown only when one is ready
@@ -25,10 +28,10 @@ func skipped(s string) bool {
 }
 
 // lookEarly starts the updates step's look for an update as somebody reaches step, in a standalone first
-// run: it turns installing by themselves on and looks while the time zone and the name are being set,
-// so the updates step can be shown, or passed by, once they are done.
+// run: it turns installing by themselves on and looks, on the network the Wi-Fi step joined, while the
+// name and the place are being set, so the updates step can be shown, or passed by, once they are done.
 func lookEarly(step string) {
-	if appDefaults && (step == Zone || step == Name) {
+	if appDefaults && step == Name {
 		ArriveAtUpdates(nil)
 	}
 }
@@ -45,7 +48,13 @@ func setAppDefaults() {
 		slog.Warn("saving the app's defaults failed", "err", err)
 		return
 	}
-	// The Netherlands' time zone, unless one was chosen on the device already.
+	// Dutch, with its 24-hour clock, unless a language was chosen already; and the Netherlands' time
+	// zone, unless one was chosen on the device already.
+	if config.Get().Screen.Language == "" {
+		if err := SetLanguage(AppLanguage); err != nil {
+			slog.Warn("setting the language failed", "language", AppLanguage, "err", err)
+		}
+	}
 	if !ZoneChosen() {
 		if err := SetZone(AppZone); err != nil {
 			slog.Warn("setting the time zone failed", "zone", AppZone, "err", err)
@@ -65,7 +74,7 @@ func StandaloneForTests(on bool) (undo func()) {
 	case on && !appDefaults:
 		var s []string
 		for _, k := range steps {
-			if k != Home {
+			if k != Home && k != Zone {
 				s = append(s, k)
 			}
 		}

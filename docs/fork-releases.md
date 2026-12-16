@@ -88,19 +88,23 @@ app's settings once, at its first start, so the app works without setting anythi
   Dutch **Village** as its land. The weather needs the device's place, which first run asks for.
 - **Updates install by themselves** overnight (2 to 5 AM), never while first run is still to do.
 
-Its first run is the fork's own, for a Show on its own with the app:
+Its first run is the fork's own, for a Show on its own with the app. In the Buddyplan look its steps
+are drawn straight on the screen in the panel color, with no card around them:
 
-1. Language and clock, 2. Wi-Fi, as the project's.
-3. **Time zone**: set to *Europe/Amsterdam* at the start (unless one was chosen on the device
-   already); the step shows the time, to be changed only for a device used outside the Netherlands.
-4. **Name and place**: two fields, the device's name and the place the weather is for. A tap on the
+1. **Language and time**: the language (a list, *Nederlands* to start with), the clock (24 or 12
+   hours, 24 to start with) and the time zone (a list, *Europe/Amsterdam* to start with, unless one was
+   chosen on the device already), with the time it gives. The lists are the settings' own, opened over
+   first run; a choice, or the list put away, comes back to the step. There is no time zone step of its
+   own.
+2. Wi-Fi, as the project's.
+3. **Name and place**: two fields, the device's name and the place the weather is for. A tap on the
    name opens the keyboard; a tap on the place opens the weather's own search, and a place found, or the
    search put away, comes back to the step. There are no rooms to choose. *Next* goes on only with both
    filled, and says which is still empty.
-5. **Updates**, only when an update is ready: *Install now* installs it and restarts the device, which
+4. **Updates**, only when an update is ready: *Install now* installs it and restarts the device, which
    comes back to first run after it; *Not now* leaves it to install overnight once first run is done.
    With nothing ready the step is passed by and not counted.
-6. The sound check, then the done card.
+5. The sound check, then the done card.
 
 There is no Home Assistant step: the Show runs on its own. It can still be added to Home Assistant
 afterwards, as any device can: Home Assistant finds it on the network (ESPHome), with the key on the

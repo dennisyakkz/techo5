@@ -4,7 +4,6 @@ package display
 
 import (
 	"fmt"
-	"image"
 	"strings"
 
 	"golang.org/x/image/font"
@@ -26,7 +25,7 @@ func (r *renderer) welcomeCard(hint string) {
 	r.useFont()
 	// Every position is in the Show 5's pixels, scaled (r.s) like the fonts are: unscaled, the lines
 	// of a wider panel's larger type ran into each other.
-	r.bevel(image.Rect(r.margin, r.s(40), r.w-r.margin, r.h-r.s(40)), frCardFill(), true)
+	r.frGround()
 	r.text(r.title, tr("firstrun_hello"), r.margin+r.s(40), r.s(118), amber)
 	for _, l := range r.welcomeText(welcomeLines()) {
 		r.text(l.face, l.text, r.margin+r.s(40), l.y, cream)

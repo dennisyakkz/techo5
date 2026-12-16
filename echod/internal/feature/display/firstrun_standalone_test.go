@@ -116,6 +116,7 @@ func TestAStandaloneFirstRunDraws(t *testing.T) {
 		step string
 		set  func(d *Display, f *frFake)
 	}{
+		{"language", frLanguage, nil},
 		{"name", frName, nil},
 		{"name-missing", frName, func(d *Display, f *frFake) { d.firstRun.missing = "place" }},
 		{"name-place", frName, func(d *Display, f *frFake) {
@@ -204,5 +205,49 @@ func TestAStandaloneFirstRunNeedsANameAndAPlace(t *testing.T) {
 	tapButton(t, d, "filled")
 	if firstRunStep() == frName {
 		t.Fatal("a name and a place: still on the name step")
+	}
+}
+
+// The standalone language step: the language and the time zone open the settings' lists over first run,
+// which come back once put away; the clock is a choice of two.
+func TestAStandaloneFirstRunLanguageStep(t *testing.T) {
+	d, _ := standaloneFirstRun(t)
+	h24, bare := clock24.Load(), noAMPM.Load()
+	t.Cleanup(func() { clock24.Store(h24); noAMPM.Store(bare) }) // the screens drawn after this test
+	if hasFirstRunStep(frZone) {
+		t.Fatal("a standalone first run has a time zone step of its own")
+	}
+	setStep(t, frLanguage)
+	rows := d.r.frLangRows()
+	for _, c := range []struct {
+		row    image.Rectangle
+		picker string
+	}{{rows[0], "screenlang"}, {rows[2], "timezone"}} {
+		frTapIn(d, c.row)
+		d.mu.Lock()
+		sheet, picker := d.sheet, d.picker
+		d.mu.Unlock()
+		if !sheet || picker != c.picker {
+			t.Fatalf("a tap for %s: sheet %v, list %q", c.picker, sheet, picker)
+		}
+		d.mu.Lock()
+		d.picker = ""
+		d.mu.Unlock()
+		d.firstRunPickerDone()
+		if !d.firstRunActive() {
+			t.Fatalf("first run did not come back from %s", c.picker)
+		}
+	}
+	clock := d.r.frClockRects(rows[1])
+	frTapIn(d, clock[1])
+	if config.Get().Screen.Clock24 {
+		t.Fatal("12 hours left the clock at 24")
+	}
+	frTapIn(d, clock[0])
+	if !config.Get().Screen.Clock24 {
+		t.Fatal("24 hours left the clock at 12")
+	}
+	if b := firstRunButtons(d.firstRunView(time.Now())); len(b) != 1 || b[0].act != "next" {
+		t.Fatalf("the language step's buttons: %+v", b)
 	}
 }

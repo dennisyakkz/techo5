@@ -7,13 +7,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 // Protocol is the version of docs/app-screen-protocol.md this daemon speaks. It goes up only with a
 // change to that document an app could notice.
-const Protocol = 4
+const Protocol = 5
 
 // OldestProtocol is the oldest version the daemon still speaks: an app that refuses Protocol's hello is
 // greeted again with each older one down to this.
@@ -60,6 +63,19 @@ func (f Files) Glance() string { return filepath.Join(f.Share(), "glance.json") 
 
 // Auth is the app's auth file: the logins it shares for its server's services, voice's for one.
 func (f Files) Auth() string { return filepath.Join(f.Share(), "auth.json") }
+
+// Access is the app's access file (protocol 5): whether SSH runs and with which keys, set from its
+// server (feature/security reads it).
+func (f Files) Access() string { return filepath.Join(f.Share(), "access.json") }
+
+// Alive is touched every minute while the app runs: an access file is followed only while the app has
+// run within the last day (feature/security), so a device whose app no longer starts gets its own SSH
+// switch back.
+func (f Files) Alive() string { return filepath.Join(f.Dir, "alive") }
+
+// Void holds the SHA-256 of the access file as it was when the app was rolled back: that file is no
+// longer followed, as if it were gone, until the app writes another.
+func (f Files) Void() string { return filepath.Join(f.Dir, "access-void") }
 
 // Log is where what the app writes to its standard output and error goes; Log+".1" is the one before.
 func (f Files) Log() string { return filepath.Join(f.Dir, "app.log") }
@@ -131,7 +147,49 @@ func (f Files) rollback() (bool, error) {
 		return false, err
 	}
 	syncDir(filepath.Dir(f.Current()))
+	f.voidAccess()
 	return true, nil
+}
+
+// voidAccess stops the access file the rolled-back version left from being followed: the version back
+// in place may not write one, or may not start at all, and the device's own SSH switch is to work again.
+func (f Files) voidAccess() {
+	s := sum(f.Access())
+	if s == "" {
+		return
+	}
+	if err := os.WriteFile(f.Void(), []byte(s+"\n"), 0o600); err != nil {
+		slog.Warn("app: could not set the access file aside after the rollback", "err", err)
+	}
+}
+
+// AccessVoided is whether the access file is the one a rollback set aside.
+func (f Files) AccessVoided() bool {
+	b, err := os.ReadFile(f.Void())
+	if err != nil {
+		return false
+	}
+	s := sum(f.Access())
+	return s != "" && strings.TrimSpace(string(b)) == s
+}
+
+// AliveSince is when the app was last seen running (Alive), or zero.
+func (f Files) AliveSince() time.Time {
+	fi, err := os.Stat(f.Alive())
+	if err != nil {
+		return time.Time{}
+	}
+	return fi.ModTime()
+}
+
+// touchAlive says the app is running now.
+func (f Files) touchAlive() {
+	now := time.Now()
+	if err := os.Chtimes(f.Alive(), now, now); err != nil {
+		if err := os.WriteFile(f.Alive(), nil, 0o600); err != nil {
+			slog.Debug("app: could not mark it running", "err", err)
+		}
+	}
 }
 
 // sum is the SHA-256 of the file at path, in hex, or empty if it cannot be read.
@@ -156,3 +214,6 @@ func syncDir(dir string) {
 		d.Close()
 	}
 }
+
+// SumForTests is the SHA-256 a rollback keeps of a file (Files.Void), for another package's tests.
+func SumForTests(path string) string { return sum(path) }

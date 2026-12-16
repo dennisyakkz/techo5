@@ -18,6 +18,7 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	esphome "github.com/ygelfand/go-esphome-device"
@@ -43,6 +44,9 @@ type Feature struct {
 	lockSw                    *esphome.Switch // the settings lock (lock.go)
 	wake                      chan struct{}
 
+	byApp     atomic.Bool // the app's access file decides SSH (access.go)
+	accessWhy string      // what the access file was last said to be, on the SSH loop only
+
 	// Changed fires when a setting changes or the keys do; listeners must not block.
 	Changed hook.Hook[struct{}]
 }
@@ -52,6 +56,7 @@ type State struct {
 	SSHAvailable bool // this is a slot boot of the Linux image, with dropbear in it
 	SSH          bool
 	SSHRunning   bool
+	SSHByApp     bool     // the app's access file decides SSH: the switch shows it and cannot change it
 	Keys         []string // one label per authorized key: its comment, or its type
 	Camera       bool
 	Screen       bool
@@ -119,17 +124,29 @@ func (f *Feature) Restore(c config.Config) {
 	f.lockSw.Set(webPages && c.Security.LockPIN != "")
 }
 
-// Run keeps the SSH server matching the switch.
+// Run keeps the SSH server matching the switch, or the app's access file while it decides.
 func (f *Feature) Run(ctx context.Context) error {
 	t := time.NewTicker(recheck)
 	defer t.Stop()
+	poll := time.NewTicker(accessPoll)
+	defer poll.Stop()
+	stamp := accessStamp()
 	for {
 		f.settleSSH()
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-f.wake:
-		case <-t.C:
+		for again := false; !again; {
+			select {
+			case <-ctx.Done():
+				return nil
+			case <-f.wake:
+				again = true
+			case <-t.C:
+				again = true
+			case <-poll.C:
+				// A file written, changed or taken away is followed at once, not at the next recheck.
+				if s := accessStamp(); s != stamp {
+					stamp, again = s, true
+				}
+			}
 		}
 	}
 }
@@ -138,6 +155,7 @@ func (f *Feature) settleSSH() {
 	if !sshAvailable() {
 		return
 	}
+	a := f.applyAccess(time.Now())
 	want := config.Get().Security.SSH
 	running := sshRunning()
 	switch {
@@ -145,7 +163,9 @@ func (f *Feature) settleSSH() {
 		if len(readKeys()) == 0 {
 			return // nobody could log in; opening the port would only be a port
 		}
-		if !encrypted() {
+		// The access file comes from the app's server over its own login; Home Assistant's link
+		// has no say in it, so its key does not matter then.
+		if !a.followed && !encrypted() {
 			slog.Warn("ssh: not starting while Home Assistant's link has no device key")
 			return
 		}
@@ -167,6 +187,12 @@ func (f *Feature) settleSSH() {
 
 // SetSSH, SetCamera and SetScreen are the switches, from Home Assistant or the screen.
 func (f *Feature) SetSSH(on bool) {
+	if f.ByApp() {
+		slog.Warn("ssh: the switch is refused while the app's access file decides SSH")
+		f.ssh.Set(config.Get().Security.SSH)
+		f.Changed.Emit(struct{}{})
+		return
+	}
 	// Without a device key the link is plain text, and anyone on the network who connected first
 	// could turn root's SSH on (and send the key, below). Off is always allowed.
 	if on && !encrypted() {
@@ -263,7 +289,7 @@ func (f *Feature) set(s *esphome.Switch, on bool, save func(bool) error) {
 // State is read by the screen each frame; a few small file reads.
 func (f *Feature) State() State {
 	c := config.Get().Security
-	st := State{SSHAvailable: sshAvailable(), SSH: c.SSH, Camera: c.Camera, Screen: c.Screen, TalkBack: c.TalkBack, Takes: c.Takes, Baby: c.Baby, Encrypted: encrypted()}
+	st := State{SSHAvailable: sshAvailable(), SSH: c.SSH, SSHByApp: f.ByApp(), Camera: c.Camera, Screen: c.Screen, TalkBack: c.TalkBack, Takes: c.Takes, Baby: c.Baby, Encrypted: encrypted()}
 	if st.SSHAvailable {
 		st.SSHRunning = sshRunning()
 		for _, k := range readKeys() {
@@ -287,6 +313,10 @@ func (f *Feature) Actions() []*esphome.Action {
 		Name: "ssh_keys",
 		Args: []esphome.Arg{{Name: "keys", Type: esphome.ArgString}},
 		Run: func(c esphome.Call) (any, error) {
+			if f.ByApp() {
+				slog.Warn("ssh: keys refused while the app's access file decides them")
+				return nil, errors.New("ssh_keys: the app's access file sets the keys on this device")
+			}
 			if !encrypted() {
 				slog.Warn("ssh: keys refused while Home Assistant's link has no device key")
 				return nil, errors.New("ssh_keys: the device has no API encryption key; set one first")

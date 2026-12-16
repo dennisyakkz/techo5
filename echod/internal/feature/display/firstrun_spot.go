@@ -341,3 +341,6 @@ func spotFirstRunText(v firstRunView, now time.Time) (string, []string) {
 	}
 	return "", nil
 }
+
+// firstRunPickerDone is the Show's (firstrun_show.go): the Spot's first run opens no settings list.
+func (d *Display) firstRunPickerDone() {}

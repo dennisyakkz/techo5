@@ -35,6 +35,10 @@ func firstRunButtons(v firstRunView) []frButton {
 	}
 	switch v.step {
 	case frLanguage:
+		if v.standalone {
+			// The clock is a choice of two (frLangFields).
+			return []frButton{{tr("firstrun_next"), "next"}}
+		}
 		return []frButton{frClockButton(v.clock24), {tr("firstrun_next"), "next"}}
 	case frWifi:
 		if v.wifi.Connected {
@@ -100,7 +104,25 @@ func (d *Display) firstRunTap(x, y int) {
 		d.firstRunKey(d.r.keyAt(x, y, v.symbols))
 		return
 	}
-	if v.step == frLanguage {
+	if frLangFieldsShown(v) {
+		rows := d.r.frLangRows()
+		p := image.Pt(x, y)
+		switch {
+		case p.In(rows[0]):
+			d.firstRunPicker("screenlang")
+			return
+		case p.In(rows[2]):
+			d.firstRunPicker("timezone")
+			return
+		}
+		for i, b := range d.r.frClockRects(rows[1]) {
+			if p.In(b) {
+				d.firstRunSetClock(i == 0)
+				return
+			}
+		}
+	}
+	if v.step == frLanguage && !v.standalone {
 		for i, b := range d.r.frLangRects() {
 			if image.Pt(x, y).In(b) {
 				// The language already lit is left as it is: a tap to confirm keeps Match all, and the
@@ -344,4 +366,38 @@ func (d *Display) firstRunPlaceDone() {
 	if opened && firstrun.Pending() {
 		d.showSheet(false)
 	}
+}
+
+// firstRunPicker opens one of the settings' lists over first run, as the time zone step does; choosing
+// in it, or putting it away, comes back (firstRunPickerDone).
+func (d *Display) firstRunPicker(id string) {
+	d.mu.Lock()
+	d.sheet, d.cat, d.picker, d.restartArm = true, catGeneral, id, time.Time{}
+	d.draft, d.cardScroll, d.pickScroll = nil, 0, 0
+	d.firstRun.over = true
+	d.mu.Unlock()
+	d.wake()
+}
+
+// firstRunPickerDone closes the settings again once the list first run opened is put away or chosen
+// from, past any list it opened in turn (a time zone's region opens its zones).
+func (d *Display) firstRunPickerDone() {
+	d.mu.Lock()
+	done := d.firstRun.over && d.picker == ""
+	if done {
+		d.firstRun.over = false
+	}
+	d.mu.Unlock()
+	if done && firstrun.Pending() {
+		d.showSheet(false)
+	}
+}
+
+// firstRunSetClock sets the clock to 24 hours (on) or 12.
+func (d *Display) firstRunSetClock(on bool) {
+	if err := firstrun.SetClock24(on); err != nil {
+		slog.Warn("saving the clock format failed", "err", err)
+	}
+	setClockFormat(d.clock, config.Get().Screen.Clock24, config.Get().Screen.NoAMPM)
+	d.wake()
 }

@@ -56,6 +56,7 @@ type firstRunState struct {
 	showKey  bool      // the Home Assistant step shows the key and its QR code
 	place    bool      // the weather's place search was opened from the name step: finding one comes back
 	missing  string    // the standalone name step's Next was pressed with this field empty: "name", "place"
+	over     bool      // a settings list was opened over first run (firstRunPicker): it comes back after
 	install  time.Time // when Install now was pressed: the step says it installs while that starts
 
 	// The keyboard, typing a name ("name") or a room ("room"); typing is empty while it is away.

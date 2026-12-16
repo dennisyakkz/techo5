@@ -337,6 +337,10 @@ func securityRows(sv sheetView) []settingRow {
 		case sec.SSHRunning:
 			sub = tr("ui_stopping")
 		}
+		if sec.SSHByApp {
+			// The app's access file decides it; the switch only shows what it said.
+			sub = tr("ui_ssh_set_by_the_app")
+		}
 		keys := tr("ui_none")
 		if len(sec.Keys) > 0 {
 			keys = strings.Join(sec.Keys, ", ")
@@ -1142,12 +1146,14 @@ func (d *Display) nextTap(x, y int) {
 		d.mu.Lock()
 		d.picker = ""
 		d.mu.Unlock()
+		d.firstRunPickerDone()
 	case zoneOption:
 		d.mu.Lock()
 		id := d.picker
 		d.picker = ""
 		d.mu.Unlock()
 		d.tapOption(id, z.label, z.opt)
+		d.firstRunPickerDone()
 	case zoneRow:
 		d.tapRow(z)
 	}

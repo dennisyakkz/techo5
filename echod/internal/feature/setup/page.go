@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/subtle"
 	"fmt"
+	"github.com/HuskerMinion/techo5/echod/internal/feature/security"
 	"html"
 	"io"
 	"log/slog"
@@ -843,6 +844,9 @@ func switchedOnSection(w http.ResponseWriter) {
 	sectionOpen(w, "switchedon", tr("web_page_switched_on"))
 	fmt.Fprintf(w, `<p style="margin:0">%s</p>
 	 <p class="note">%s</p>`, trf("web_page_switched_on_line_s_s_s", ssh, camera, onOff(s.Screen)), trf("web_page_switched_on_note_s", missing))
+	if sshHere && security.Get().ByApp() {
+		fmt.Fprintf(w, `<p class="note">%s</p>`, tr("web_page_ssh_set_by_the_app"))
+	}
 	sectionClose(w)
 }
 
