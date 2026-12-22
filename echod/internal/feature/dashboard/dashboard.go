@@ -74,10 +74,11 @@ type Feature struct {
 	// handle shows the handle on the drawn page's left edge (#564).
 	handle *esphome.Switch
 
-	mu        sync.Mutex
-	stream    *stream  // while the page is up in streamed mode
-	drawn     *session // while the page is up drawn, for drawnPath
-	drawnPath string
+	mu         sync.Mutex
+	stream     *stream  // while the page is up in streamed mode
+	drawn      *session // while the page is up drawn, for drawnPath
+	drawnPath  string
+	screenLook string // the screen's look, for the app (look.go); "" until the screen has said
 	// navTo is the path a tap on the page is going to, until the page is asked for it there: the one
 	// change of path that holds the page it left (session.hold).
 	navTo string

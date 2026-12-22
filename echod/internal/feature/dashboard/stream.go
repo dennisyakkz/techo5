@@ -107,6 +107,9 @@ type stream struct {
 	stopped bool
 	enc     *json.Encoder
 
+	// version is the protocol the app on the device was greeted with; 0 for dashcast.
+	version int
+
 	// problemFirst is the app's first word on this connection being a problem: with the connection
 	// then closed by it, before any picture, the app refused the hello's version. Only read sets it.
 	problemFirst bool
@@ -391,6 +394,9 @@ func (s *stream) appOnce() error {
 	cfg := config.Get()
 	version := appHello.version(run)
 	hello := map[string]any{"protocol": version, "name": cfg.Device.Name, "w": s.w, "h": s.h}
+	if version >= lookProtocol {
+		hello["look"] = s.f.lookMode()
+	}
 	if err := enc.Encode(hello); err != nil {
 		return err
 	}
@@ -400,12 +406,12 @@ func (s *stream) appOnce() error {
 		s.mu.Unlock()
 		return nil
 	}
-	s.conn, s.enc = c, enc
+	s.conn, s.enc, s.version = c, enc, version
 	s.view.Problem = ""
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
-		s.conn, s.enc = nil, nil
+		s.conn, s.enc, s.version = nil, nil, 0
 		s.mu.Unlock()
 		s.setField(Field{})
 	}()

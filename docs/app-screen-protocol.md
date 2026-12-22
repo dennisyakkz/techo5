@@ -1,6 +1,6 @@
 # The app screen protocol
 
-**Protocol version 5.** What changed since earlier versions is under [Versions](#versions).
+**Protocol version 6.** What changed since earlier versions is under [Versions](#versions).
 
 The Show can run one app of your own beside the daemon. It is a single program kept on the data
 partition. It draws the screen's Dashboard page and takes the touches and keys on it. The daemon
@@ -135,6 +135,8 @@ The connection's first line, from the daemon:
   A problem the app sends first while it stays connected is only a problem to show.
 - `name` is the device's name.
 - `w` and `h` are the page's size in pixels: the screen's.
+- `look` is from version 6: `"light"` or `"dark"`, the look the device's screen wears now (see
+  [The look](#the-look)).
 
 The app does not answer the hello. It sends its first picture.
 
@@ -186,6 +188,12 @@ socket.
 {"t": "key",  "k": "Backspace"}
 {"t": "key",  "k": "Enter"}
 {"t": "key",  "k": "done"}
+```
+
+**The look,** from version 6, whenever the screen's look changes while the app is connected:
+
+```json
+{"t": "look", "mode": "dark"}
 ```
 
 **The screen's own edges are the daemon's.** A swipe in from the left edge takes the page away, back
@@ -513,7 +521,26 @@ file last set it, and the device's own SSH switch works again, starting off. So 
 longer starts can be reached again from its own screen. When there has never been a file, the device's
 own setting applies, as before version 5.
 
-## What version 5 does not have
+## The look
+
+From version 6. The device's settings decide whether its screen is light or dark: **Theme mode** on its
+screen and setup page (light, dark, or following the room's light), with a light and a dark theme. The
+app follows it and has no switch of its own for it on the device, so the page it draws matches the
+settings screens around it.
+
+- `look` in the hello is the look in force when the app is greeted: `"light"` or `"dark"`.
+- `{"t": "look", "mode": ...}` comes whenever it changes while the app is connected: the setting is
+  changed, or, on Theme mode's automatic setting, the room's light changes it. The app redraws its page
+  in the new look and sends it.
+- It is the look itself, not the setting: an automatic Theme mode sends `"light"` or `"dark"` as the
+  room has it. On the Buddyplan themes the device's colors are the app's own (light and dark), so the
+  app draws in its own light or dark colors.
+- An unknown `mode` is taken as `"light"`.
+
+This is how the device and the app share a setting: the device's settings screens hold it, and the app
+is told. A setting the app needs from the device comes the same way, in a later version.
+
+## What version 6 does not have
 
 These are not there yet. An app must not depend on them:
 
@@ -541,6 +568,9 @@ The app's side never changes the protocol on its own. When it needs something ne
 
 ## Versions
 
+- **6:** [the look](#the-look): `look` in the hello and `{"t": "look"}` when it changes. Nothing else
+  changed. An app on version 5 or before still runs: it refuses the version 6 hello, is greeted with
+  the version before, and is not told the look.
 - **5:** [the access file](#the-access-file), `share/access.json`, for the device's SSH server and its
   keys. Nothing else changed. An app on version 4 or before still runs: it refuses the version 5 hello,
   and is greeted with the version before. It writes no access file, and the device's own SSH switch

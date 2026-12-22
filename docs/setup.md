@@ -1190,7 +1190,9 @@ other Shows don't have the switches.
   lit room, the dark one in a dim room, once the room has stayed that way about a minute. In Home
   Assistant: **Theme mode** (*Dark*, *Light*, *Auto*), **Theme** (the dark theme) and **Light theme**;
   neither theme select changes when the mode does. On the screen, Settings > Display > Theme sets the
-  theme it is wearing. The night clock keeps its own look.
+  theme it is wearing. The night clock keeps its own look. An app on the device (protocol 6) is told
+  whether the screen is light or dark and draws its page to match, so its own pages follow this
+  setting too.
 - **Tap on the clock** (Show and Spot): *Assist*, as it always was, *Dashboard* to open the
   dashboard, *Deck* to open TECHO5 Deck (Show only; until a deck has buttons, a tap still starts
   Assist), or *Nothing*, for a panel you only talk to. On a TECHO5 Panel tablet there is also

@@ -49,6 +49,7 @@ func TestTheAppIsStreamedOverItsSocket(t *testing.T) {
 
 	hello := make(chan map[string]any, 1)
 	touched := make(chan map[string]any, 1)
+	looked := make(chan map[string]any, 1)
 	go func() {
 		c, err := ln.Accept()
 		if err != nil {
@@ -66,6 +67,10 @@ func TestTheAppIsStreamedOverItsSocket(t *testing.T) {
 		line, _ = r.ReadBytes('\n')
 		_ = json.Unmarshal(line, &tch)
 		touched <- tch
+		var look map[string]any
+		line, _ = r.ReadBytes('\n')
+		_ = json.Unmarshal(line, &look)
+		looked <- look
 		time.Sleep(time.Second)
 	}()
 
@@ -73,7 +78,7 @@ func TestTheAppIsStreamedOverItsSocket(t *testing.T) {
 	f.Stream(32, 32)
 	t.Cleanup(f.Close)
 	h := <-hello
-	if h["protocol"] != float64(app.Protocol) || h["w"] != float64(32) || h["h"] != float64(32) {
+	if h["protocol"] != float64(app.Protocol) || h["w"] != float64(32) || h["h"] != float64(32) || h["look"] != LookLight {
 		t.Errorf("hello %v", h)
 	}
 	for end := time.Now().Add(5 * time.Second); f.Stream(32, 32).Version < 2; time.Sleep(5 * time.Millisecond) {
@@ -98,6 +103,17 @@ func TestTheAppIsStreamedOverItsSocket(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the touch never reached the app")
+	}
+	// The screen going dark is sent at once; saying the same again sends nothing.
+	f.SetLook(true)
+	f.SetLook(true)
+	select {
+	case l := <-looked:
+		if l["t"] != "look" || l["mode"] != LookDark {
+			t.Errorf("look %v", l)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the look never reached the app")
 	}
 }
 

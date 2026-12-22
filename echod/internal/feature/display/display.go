@@ -2982,6 +2982,7 @@ func (d *Display) frame() (next time.Duration) {
 		// The theme in force, as the frames below take it: first run's own start sets the app's
 		// defaults (feature/firstrun), its look among them, after the screen first drew.
 		applyTheme(current())
+		dashboard.Get().SetLook(dark())
 		d.r.firstRun(sc, d.firstRunView(now))
 		d.mu.Lock()
 		sc.updateActive = d.updateShown(now)
@@ -3040,6 +3041,7 @@ func (d *Display) frame() (next time.Duration) {
 	}
 	followRoom(now)
 	applyTheme(current())
+	dashboard.Get().SetLook(dark()) // the app's page follows the screen's look (protocol 6)
 	if d.dev != nil {
 		w, h := d.dev.Size()
 		applySkin(d.dev, w, h)
