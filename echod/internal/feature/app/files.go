@@ -16,7 +16,7 @@ import (
 
 // Protocol is the version of docs/app-screen-protocol.md this daemon speaks. It goes up only with a
 // change to that document an app could notice.
-const Protocol = 6
+const Protocol = 7
 
 // OldestProtocol is the oldest version the daemon still speaks: an app that refuses Protocol's hello is
 // greeted again with each older one down to this.
@@ -54,8 +54,8 @@ func (f Files) Bad() string { return filepath.Join(f.Dir, "bin", "app.bad") }
 // Data is the app's own directory, for its settings and whatever it keeps between runs.
 func (f Files) Data() string { return filepath.Join(f.Dir, "data") }
 
-// Share is what the app publishes for the daemon to read, the glance file in it: only the app writes
-// there, and the daemon only reads.
+// Share is what the app publishes for the daemon to read, the glance file in it: the app writes there,
+// and the daemon only reads, but for Announce.
 func (f Files) Share() string { return filepath.Join(f.Dir, "share") }
 
 // Glance is the app's glance file, for the home screen's agenda and tasks.
@@ -67,6 +67,11 @@ func (f Files) Auth() string { return filepath.Join(f.Share(), "auth.json") }
 // Access is the app's access file (protocol 5): whether SSH runs and with which keys, set from its
 // server (feature/security reads it).
 func (f Files) Access() string { return filepath.Join(f.Share(), "access.json") }
+
+// Announce is where the app leaves announcements for the device to play (protocol 7,
+// feature/appsound): the one place under Share the daemon writes to, deleting each announcement once
+// it is done and leaving a result file in its place.
+func (f Files) Announce() string { return filepath.Join(f.Share(), "announce") }
 
 // Alive is touched every minute while the app runs: an access file is followed only while the app has
 // run within the last day (feature/security), so a device whose app no longer starts gets its own SSH

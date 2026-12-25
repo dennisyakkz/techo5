@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/HuskerMinion/techo5/echod/internal/hardware/speaker"
@@ -10,6 +11,13 @@ import (
 // tone is what a notification arrives with: two soft notes falling, the calendar pop-up's too, since the
 // two are the same kind of thing: something to look at, nobody waiting on an answer.
 var tone = []speaker.Note{{Freq: 988, Ms: 150}, {Freq: 0, Ms: 60}, {Freq: 784, Ms: 260}}
+
+// Tone is the notification's two falling notes, for another sound that is the same kind of thing: an
+// app's reminder (feature/appsound).
+func Tone() []speaker.Note { return slices.Clone(tone) }
+
+// ChimeFloor is chimeFloor, for another sound that keeps to it (feature/appsound).
+const ChimeFloor = chimeFloor
 
 // chimeFloor is the least the chime plays at, in volume steps, so it is heard with the volume down.
 const chimeFloor = 6

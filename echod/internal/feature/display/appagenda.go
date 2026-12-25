@@ -44,6 +44,15 @@ func (d *Display) openAppAgenda() bool {
 	return d.openDashboard()
 }
 
+// openAppPage puts the app's page up for one of its announcements (feature/appsound): as if somebody
+// had opened it, so the clock comes back after the Dashboard's usual while. Only where the Dashboard
+// is the app's.
+func (d *Display) openAppPage() {
+	if dashboard.Get().Mode() == config.DashboardApp {
+		d.openDashboard()
+	}
+}
+
 // agendaScene puts the app's tasks for today in the scene, for the styles that list them.
 func (d *Display) agendaScene(s *scene, now time.Time) {
 	h := home.Get()

@@ -1,6 +1,6 @@
 # The app screen protocol
 
-**Protocol version 6.** What changed since earlier versions is under [Versions](#versions).
+**Protocol version 7.** What changed since earlier versions is under [Versions](#versions).
 
 The Show can run one app of your own beside the daemon. It is a single program kept on the data
 partition. It draws the screen's Dashboard page and takes the touches and keys on it. The daemon
@@ -45,10 +45,11 @@ system update and a switch of system slots leave it alone.
 | `bin/app.prev` | The version before `bin/app`, kept to go back to. |
 | `bin/app.bad` | A version that did not run and was put by, kept to be looked at. |
 | `data/` | The app's own: its settings, its cache, anything kept between runs. It is the app's working directory and `$HOME`. Nothing else writes there. |
-| `share/` | What the app publishes for the daemon to read. Only the app writes here; the daemon only reads. The daemon creates it, mode 0755, before each start. |
+| `share/` | What the app publishes for the daemon to read. Only the app writes here and the daemon only reads, except in `share/announce/`. The daemon creates it, mode 0755, before each start. |
 | `share/glance.json` | The app's glance file (see [The glance file](#the-glance-file)). May be missing. |
 | `share/auth.json` | The logins the app shares with the device, mode 0600 (see [The auth file](#the-auth-file)). May be missing. |
 | `share/access.json` | Whether the device's SSH server runs and with which keys, mode 0600 (see [The access file](#the-access-file)). May be missing. |
+| `share/announce/` | Announcements for the device to play, their audio, and the daemon's result files (see [Announcements](#announcements)). The daemon creates it, mode 0755, before each start, and deletes each announcement when it is done. |
 | `alive`, `access-void` | The daemon's own (see [The access file](#the-access-file)). The app leaves them alone. |
 | `app.log` | What the app writes to standard output and standard error. At 1 MB it is moved to `app.log.1` and started again. |
 
@@ -540,18 +541,119 @@ settings screens around it.
 This is how the device and the app share a setting: the device's settings screens hold it, and the app
 is told. A setting the app needs from the device comes the same way, in a later version.
 
-## What version 6 does not have
+## Announcements
+
+From version 7, the app may have the device play a short sound, play a spoken message the app supplies,
+and bring the app's page up. It works whether or not the page is shown, so also while nothing is
+connected to the app. It is for reminders and task guidance, where the person is often not looking at
+the screen.
+
+### Writing one
+
+The app writes an announcement file in `share/announce/`: beside its place first, then renamed to
+`<id>.json`. `<id>` is the app's own unique name for it: letters, digits, `-` and `_`, at most 64. A file
+ending in `.json` whose name is not like that is deleted unplayed and gets no result file. Files with
+other names are left alone while the app writes them.
+
+```json
+{
+  "format": 1,
+  "sound": "reminder",
+  "speech": "speech-7f3a.wav",
+  "page": true,
+  "priority": "normal",
+  "expires_at": "2026-12-22T07:31:00+01:00"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `format` | `1`. A file in another format is refused. |
+| `sound` | Optional. One of the device's own sounds, played first: `attention` (the announcement chime), `reminder` (a notification's two falling notes), `done` (two rising notes) or `timer` (the timer sound). Where somebody chose their own sound for the announcement chime or the timer on the setup page, that one plays. |
+| `speech` | Optional. The name of an audio file beside the announcement in `share/announce/`, played after the sound: WAV, 16-bit PCM, mono, 16 or 24 kHz, at most 60 seconds and 3 MB. Write it, and rename it into place, before the announcement. The daemon deletes it with the announcement, whatever became of it. |
+| `page` | Optional, default `false`. `true`: wake the screen and show the app's page, as if the person had opened it. The clock comes back once the page has been left untouched for as long as a Dashboard opened by hand stays up (ten minutes unless set otherwise). Only where the Dashboard is in App mode; elsewhere it is left out and the result says so. |
+| `priority` | Optional: `low`, `normal` (the default) or `alarm`. See below. |
+| `expires_at` | Optional. RFC 3339. Not played from this time on, for example when the device was busy or off. |
+
+Fields the daemon does not know are ignored, so a later version can add some to format 1. An
+announcement with neither `sound`, `speech` nor `page` is refused.
+
+### How it plays
+
+- The daemon looks at the directory every half second while nothing plays, and plays announcements
+  one at a time, oldest first (by modification time, then by name). It looks again between two.
+- At most 10 may wait. Beyond that the newest are dropped (`queue_full`).
+- An announcement waits while the assistant is listening, thinking or speaking, and while something
+  else holds the speaker: an answer, an alarm or timer ringing, a call, another announcement. Music
+  is not waited for: it stands aside while the announcement plays. It waits until `expires_at`, or
+  10 minutes when there is none, and then expires.
+- When its turn comes, the page comes up first (with `page`), then the sound, then the speech.
+- It plays at the device's volume, but no lower than the floor a notification's chime has, so it is
+  heard with the volume turned nearly down. Nothing louder than that.
+- A wake word, the stop word or an alarm that starts while it plays stops it: it is dropped
+  (`interrupted`) and not played again.
+- If the daemon stops while one waits or plays, its file stays and it is played when the daemon is
+  back, unless it has expired by then.
+
+| `priority` | While something else plays | In quiet hours |
+|---|---|---|
+| `low` | dropped (`busy`) | dropped (`quiet_hours`), the page too |
+| `normal` | waits | dropped (`quiet_hours`). With `page` the page still comes up, without sound. One with only `page` is played. |
+| `alarm` | waits | played, as alarms and timers are |
+
+`alarm` is for what somebody explicitly chose to sound in the night, such as a medication reminder a
+caregiver set; not for ordinary reminders. Quiet hours are the device's own setting (**Quiet hours**,
+on its setup page).
+
+### The result file
+
+When an announcement is done, the daemon deletes it and its speech file, and writes
+`share/announce/<id>.result.json` (beside its place, then renamed):
+
+```json
+{"format": 1, "id": "r-118", "status": "played", "reason": "", "page": true, "at": "2026-12-22T07:30:04+01:00"}
+```
+
+| Field | Meaning |
+|---|---|
+| `status` | `played`: it was heard (or, with only `page`, the page came up). `dropped`: it was not played, and will not be. `expired`: its time ran out before it could play. `refused`: something in it was wrong. |
+| `reason` | Empty when played; otherwise one of the codes below. |
+| `page` | Whether the page was brought up for it. |
+| `at` | When it was done, RFC 3339. |
+
+| `reason` | Status | When |
+|---|---|---|
+| `quiet_hours` | dropped | in quiet hours, and not `alarm` |
+| `busy` | dropped | `low`, while something else played |
+| `queue_full` | dropped | more than 10 waiting |
+| `interrupted` | dropped | stopped while it played |
+| `no_speaker` | dropped | the speaker failed |
+| `past_expires_at` | expired | `expires_at` reached |
+| `waited_too_long` | expired | no `expires_at`, and its turn did not come in 10 minutes |
+| `bad_json`, `bad_format`, `too_large` | refused | the file is no format 1 announcement, or is over 64 KB |
+| `unknown_sound`, `unknown_priority`, `bad_expires_at` | refused | that field has a value the daemon does not know |
+| `bad_speech_name`, `no_speech_file` | refused | `speech` is not a plain file name in the directory, or there is no such file |
+| `bad_speech`, `speech_too_long` | refused | the audio is not 16 or 24 kHz mono 16-bit WAV, is empty or over 3 MB, or runs over 60 seconds |
+| `nothing_to_do` | refused | no `sound`, `speech` or `page` |
+
+The app reads the result and deletes it. The daemon deletes a result file after a day, and any other file
+in the directory that no announcement names after an hour.
+
+The daemon's log has a line for every announcement: its id, what it was, and what became of it.
+
+## What version 7 does not have
 
 These are not there yet. An app must not depend on them:
 
-- the device opening a conversation because the app asks it to, the assistant speaking first;
+- the device opening a conversation because the app asks it to, the assistant speaking first; an
+  announcement does not listen for an answer afterwards (a later version may add that to format 1);
 
 - acting on the home screen's cards, such as ticking off a task there;
 - being told when the screen is off, dimmed for the night, or showing something else. The connection
   only says whether the page is up or about to be;
 - keeping the screen on;
-- sound, the microphone, Wi-Fi settings, or the device's other settings. These stay the daemon's,
-  on its setup page;
+- sound other than [announcements](#announcements), the microphone, Wi-Fi settings, or the device's
+  other settings. These stay the daemon's, on its setup page;
 - more than one app.
 
 ## Changing this protocol
@@ -568,6 +670,10 @@ The app's side never changes the protocol on its own. When it needs something ne
 
 ## Versions
 
+- **7:** [announcements](#announcements): `share/announce/`, where the app has the device play a sound or
+  a spoken message and bring its page up, and the daemon's result files. Nothing else changed. An app on
+  version 6 or before still runs: it refuses the version 7 hello, is greeted with the version before,
+  and writes no announcements.
 - **6:** [the look](#the-look): `look` in the hello and `{"t": "look"}` when it changes. Nothing else
   changed. An app on version 5 or before still runs: it refuses the version 6 hello, is greeted with
   the version before, and is not told the look.

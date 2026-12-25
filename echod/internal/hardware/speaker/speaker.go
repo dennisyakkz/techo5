@@ -1759,6 +1759,22 @@ func (p *Player) Bell(step int, level float64, notes ...Note) {
 	p.mu.Unlock()
 }
 
+// BellVoice is Bell for speech: 16 kHz mono, as PlayVoice takes, mixed into the bell's own queue to go
+// out at step rather than at the media or voice volume. It is for a spoken message that has a floor of
+// its own, as a chime has (feature/appsound). The speech is stretched with a resampler of its own, so it
+// leaves the voice lane's history alone. Dropped with no device, as Play drops.
+func (p *Player) BellVoice(step int, mono []int16) {
+	if pb, _ := p.device(); pb == nil || len(mono) == 0 {
+		return
+	}
+	r, _ := NewResampler(p.Resampling())
+	out := r.Run(mono, make([]int16, 0, len(mono)*VoiceUpsample*Channels))
+	p.bellStep.Store(int32(max(0, min(step, VolumeSteps))))
+	p.mu.Lock()
+	p.bell = mix(p.bell, out)
+	p.mu.Unlock()
+}
+
 // DropBell drops the chime still queued without ending the ring: a hush (feature/ring) wants its gap
 // now, where skipping the next round alone left the round playing sound on, three seconds of it for a
 // recorded timer sound, over the word said into it (#852).

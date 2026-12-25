@@ -172,6 +172,9 @@ func (s *Supervisor) runOnce(ctx context.Context, rolledBack string) int {
 		slog.Warn("app: no share directory", "err", err)
 	}
 	_ = os.Chmod(f.Share(), 0o755)
+	if err := os.MkdirAll(f.Announce(), 0o755); err != nil {
+		slog.Warn("app: no announce directory", "err", err)
+	}
 	_ = os.Remove(f.Socket) // the app listens afresh; one left by the run before is dead
 	if dir := filepath.Dir(f.Socket); dir != "" {
 		_ = os.MkdirAll(dir, 0o755)

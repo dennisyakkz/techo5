@@ -1273,6 +1273,16 @@ other Shows don't have the switches.
   Turn it off for a dashboard or a clock without it. Mute, listening, replies, timers and Bluetooth
   pairing still show on the rim.
 
+### The app's reminders
+
+The app on the device (the Buddyplan dashboard) can have the device play a short sound and a spoken
+message, and bring the app's page up, for a reminder or a step of a task, also while the clock is
+showing ([announcements](app-screen-protocol.md#announcements)). They play one at a time at the
+device's volume, but no lower than a notification's chime, and wait while the assistant listens or
+answers. In **Quiet hours** they are not heard, except a reminder the app marks to sound in the night
+(in the app, for a task where that was explicitly chosen), which plays as an alarm does. The device's
+log has a line for each.
+
 ### Agenda and tasks
 
 The agenda and the tasks on the home screen come from the app on the device (the Buddyplan
